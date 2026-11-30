@@ -35,7 +35,8 @@ class MembershipPaymentController extends Controller
             'donation.min' => "A donation is {$text} (or leave it empty).",
             'donation.max' => "A donation is {$text}.",
         ]);
-        $donation = $offered ? CommunityForms::donationFrom($offered, $data) : 0.0;
+        // Not offered: the amount as sent, so buying refuses it ("Donations are not taken with the membership.").
+        $donation = $offered ? CommunityForms::donationFrom($offered, $data) : max(0, (float) ($data['donation'] ?? 0));
 
         try {
             $order = MembershipPurchase::buy($request->user(), $organisation, $donation);

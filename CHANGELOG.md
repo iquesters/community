@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Paying the membership on its own refuses a donation the organisation doesn't take with it** ("Donations are not taken with the membership."); since 1.4.0 such an amount was silently dropped.
+
 ### Changed (paid membership: one form, approved by its payment)
 - **When the membership has a price** (commerce product > ₹0, payment installed): the application form also shows the membership (name, validity, price), the donation (its message and amount buttons, as on events) and a live **Total**; *Continue to payment* saves the application and its order (ref_type `membership`) and opens the pay page.
 - **Paying approves it**: the order's membership line says "together", so verifying the payment makes them a member; an admin **can't approve before** (*Waiting for payment (MEM-0001): the membership is approved automatically once the payment is verified.*). Applications lists show *Waiting for payment* / *Payment being checked*. Membership orders made before (their lines said "separate") are approved by their payment too.
