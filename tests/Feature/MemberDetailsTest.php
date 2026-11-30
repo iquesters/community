@@ -41,6 +41,7 @@ class MemberDetailsTest extends TestCase
 
         $this->putJson("/community/membership/details/{$membership->uid}", [
             'name' => 'Ann Roy',
+            'email' => 'ann@example.test',
             'phone' => '+91 98300-12345',
             'section' => 'B',
             'school_records' => [['level' => 'icse', 'year' => 2003], ['level' => 'isc', 'year' => 2005, 'stream' => 'Science']],
@@ -90,6 +91,18 @@ class MemberDetailsTest extends TestCase
             ['key' => 'icse', 'label' => 'ICSE (Class 10)', 'class' => 10],
             ['key' => 'isc', 'label' => 'ISC (Class 12)', 'class' => 12, 'from_year' => 2005],
         ]])->assertOk();
+
+        // The earliest year of passing, saved with the levels (admins only; checks years, never public).
+        $levels = [['key' => 'icse', 'label' => 'ICSE (Class 10)', 'class' => 10]];
+        $this->putJson("/community/school-levels/{$organisation->uid}", ['levels' => $levels, 'first_year' => 1962])->assertOk();
+        $this->assertSame([1962, (int) now()->year], SchoolLevels::yearRange($organisation->fresh()));
+        $this->putJson("/community/school-levels/{$organisation->uid}", ['levels' => $levels, 'first_year' => (int) now()->year + 1])
+            ->assertStatus(422)->assertJsonValidationErrors('first_year');
+        // Emptied: from 1900 again.
+        $this->putJson("/community/school-levels/{$organisation->uid}", ['levels' => $levels, 'first_year' => ''])->assertOk();
+        $this->assertSame([1900, (int) now()->year], SchoolLevels::yearRange($organisation->fresh()));
+        // Not on the organisation's public page.
+        $this->assertStringNotContainsString(SchoolLevels::META_FIRST_YEAR, json_encode(\Iquesters\Organisation\Support\OrganisationProfile::fields()));
     }
 
     public function test_the_details_form_has_the_proof_fields_too(): void
@@ -107,6 +120,8 @@ class MemberDetailsTest extends TestCase
 
         $this->putJson("/community/membership/details/{$membership->uid}", [
             'name' => 'Ann Roy',
+            'email' => 'ann@example.test',
+            'phone' => '9830012345',
             'school_records' => [['level' => 'icse', 'year' => 2003]],
             'proof__registration_number' => 'TTV/2003/12',
         ])->assertOk();

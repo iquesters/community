@@ -21,18 +21,18 @@
                     {{ $pending->status === 'under_review' ? 'Payment under review' : 'Pay '.$pending->reference }}
                 </a>
             @else
-                {{-- With an optional donation when the organisation offers one with every paid order. --}}
+                {{-- With an optional donation when the organisation offers one with every paid order:
+                     its own form (the donation's message and amount buttons), rebuilt from the product. --}}
                 @php($offered = \Iquesters\Community\Support\MembershipPurchase::donation($organisation))
-                @if ($offered && method_exists($offered, 'amountLimitsText'))
-                    <div class="text-muted w-100">A donation is optional: {{ $offered->amountLimitsText() }}.</div>
-                @endif
-                @include('userinterface::components.form', [
-                    'id' => \Iquesters\Community\Support\MembershipPurchase::donation($organisation)
-                        ? \Iquesters\Community\Support\CommunityForms::MEMBERSHIP_PAY_DONATION
-                        : \Iquesters\Community\Support\CommunityForms::MEMBERSHIP_PAY,
-                    'entity_uid' => $organisation->uid,
-                    'formData' => '',
-                ])
+                <div class="w-100">
+                    @include('userinterface::components.form', [
+                        'id' => $offered && method_exists($offered, 'amountLimits')
+                            ? \Iquesters\Community\Support\CommunityForms::syncPayDonation($organisation, $offered)
+                            : \Iquesters\Community\Support\CommunityForms::MEMBERSHIP_PAY,
+                        'entity_uid' => $organisation->uid,
+                        'formData' => '',
+                    ])
+                </div>
             @endif
         </div>
     </div>

@@ -68,6 +68,11 @@ class OrderMemberships
         $approve = isset($meta['approval'])
             ? $meta['approval'] === 'together'
             : (bool) DirectoryFields::conf()->approve_paid_memberships;
+        // The membership bought on its own (the Membership page): paying it approves it, also for
+        // orders made before this rule (their lines said "separate").
+        if (($order->source ?? null) === 'membership') {
+            $approve = true;
+        }
         $adminId = (int) ($order->updated_by ?? 0);
         $note = 'Paid: order '.$order->reference;
 

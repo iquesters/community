@@ -24,6 +24,8 @@ use Iquesters\Community\Support\ProofFields;
 use Iquesters\Community\Support\SchoolLevels;
 use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Community\Support\MemberPhone;
+use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Organisation\Support\OrganisationPolicies;
 
 /**
@@ -66,8 +68,22 @@ class ApplicationController extends Controller
         abort_unless((bool) DirectoryFields::conf()->self_registration, 404);
 
         $rejected = $membership?->status === Membership::STATUS_REJECTED;
+        // A paid membership: the order of this application (waiting for payment, or being checked).
+        $paid = MembershipPurchase::paid($organisation);
+        $product = $paid ? MembershipPurchase::product($organisation) : null;
+        $membershipOrder = $paid && $membership?->status === Membership::STATUS_APPLIED
+            ? MembershipPurchase::pendingOrder($request->user(), $product)?->load('lines')
+            : null;
+        // "Change membership" (pay page): the form again, filled in, until they go on to pay.
+        $changing = $membershipOrder && $request->boolean('change') && $membershipOrder->isChangeable();
+        $donationProduct = $paid ? MembershipPurchase::donation($organisation) : null;
 
         return view('community::applications.apply', [
+            'paid' => $paid,
+            'membershipOrder' => $membershipOrder,
+            'changing' => $changing,
+            'membershipPrice' => $product ? (float) $product->price : 0.0,
+            'donationLimits' => $donationProduct ? $donationProduct->amountLimits() : null,
             'organisation' => $organisation,
             // Already being paid (e.g. with an event registration): no application meanwhile.
             'inOrder' => $organisation && (! $membership || $rejected) ? MembershipPurchase::inOpenOrder($request->user(), $organisation) : null,
@@ -82,8 +98,14 @@ class ApplicationController extends Controller
                     'email' => $request->user()->email ?? null,
                     'phone' => $request->user()->phone ?? null,
                 ]),
+                // The mobile as the form has it: the country code apart from the number.
+                array_combine([MemberPhone::CODE_FIELD, 'phone'], MemberPhone::split(
+                    $membership && ! $rejected ? ($membership->application_data['phone'] ?? null) : ($request->user()->phone ?? null)
+                )),
                 ['organisation_uid' => $organisation?->uid]
-            ) + ($membership && ! $rejected ? $this->proofValues($membership) : []),
+            ) + ($membership && ! $rejected ? $this->proofValues($membership) : [])
+                // Changing: the donation as given.
+                + ($changing && $donationProduct ? CommunityForms::donationChoiceOf($donationProduct, MembershipPurchase::donationOn($membershipOrder)) : []),
         ]);
     }
 
@@ -101,31 +123,78 @@ class ApplicationController extends Controller
             return $this->failed($request, 'Choose an organisation.');
         }
 
-        if (! $request->boolean('accept_terms')) {
-            $error = ['accept_terms' => ["Please agree to the organisation's Terms and Privacy policy."]];
-
-            return $request->expectsJson()
-                ? response()->json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $error], 422)
-                : back()->withInput()->withErrors($error);
-        }
-
         $data = [];
         foreach (DirectoryFields::all() as $field) {
             $data[$field['id']] = $request->input("meta.{$field['id']}", $request->input($field['id']));
         }
         $data['school_records'] = (array) $request->input('school_records', []);
+        // The mobile's country code (checked with the number).
+        $data[MemberPhone::CODE_FIELD] = $request->input(MemberPhone::CODE_FIELD);
+
+        // On this form: email and mobile must be given (to reach the member), and the terms agreed to.
+        // The service checks the rest (formats, school records, proof).
+        $errors = collect(MemberPhone::REQUIRED_FIELDS)
+            ->filter(fn ($id) => DirectoryFields::find($id) && trim((string) ($data[$id] ?? '')) === '')
+            ->mapWithKeys(fn ($id) => [$id => [($id === 'email' ? 'Email' : 'Mobile').' is required.']])
+            ->all();
+        if (! $request->boolean('accept_terms')) {
+            $errors['accept_terms'] = ["Please agree to the organisation's Terms and Privacy policy."];
+        }
+        if ($errors !== []) {
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $errors], 422)
+                : back()->withInput()->withErrors($errors);
+        }
         $proofs = [];
         foreach (ProofFields::all() as $proof) {
             $key = ApplicationForm::PROOF_PREFIX.$proof['id'];
             $proofs[$proof['id']] = $request->file($key) ?? $request->input($key);
         }
 
+        // A paid membership: the donation chosen with it (within its limits).
+        $paid = MembershipPurchase::paid($organisation);
+        $donation = 0.0;
+        if ($paid && ($donationProduct = MembershipPurchase::donation($organisation))) {
+            $limits = $donationProduct->amountLimits();
+            $choices = CommunityForms::donationChoices($donationProduct);
+            $checked = \Illuminate\Support\Facades\Validator::make($request->only(['donation_choice', 'donation']), [
+                'donation_choice' => ['nullable', \Illuminate\Validation\Rule::in($choices ?: ['none'])],
+                'donation' => [...($choices ? ['exclude_unless:donation_choice,other', 'required'] : ['nullable']), 'numeric', 'min:'.$limits['min'], 'max:'.($limits['max'] ?? 10000000)],
+            ], [
+                'donation.required' => 'Enter the amount you would like to give.',
+                'donation.min' => 'A donation is '.$donationProduct->amountLimitsText().' (or none).',
+                'donation.max' => 'A donation is '.$donationProduct->amountLimitsText().'.',
+            ]);
+            if ($checked->fails()) {
+                return response()->json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $checked->errors()->toArray()], 422);
+            }
+            $donation = CommunityForms::donationFrom($donationProduct, $checked->validated());
+        }
+
         try {
-            $membership = $this->memberships->apply($request->user(), $organisation, $data, $proofs);
-            // Which version of the organisation's terms they agreed to, and when.
-            $membership->update(['application_data' => array_merge((array) $membership->application_data, [
-                '_terms' => ['version' => OrganisationPolicies::version($organisation), 'accepted_at' => now()->toIso8601String()],
-            ])]);
+            $current = $this->memberships->current($request->user(), $organisation);
+            $order = $paid && $current?->status === Membership::STATUS_APPLIED
+                ? MembershipPurchase::pendingOrder($request->user(), MembershipPurchase::product($organisation))
+                : null;
+            if ($order) {
+                // Changing before paying: the same application and the same order.
+                if (! $order->isChangeable()) {
+                    throw new \DomainException('You have gone on to pay, so this can no longer be changed. Please contact the organisers.');
+                }
+                $membership = $this->memberships->updateApplication($current, $data, $proofs);
+                $order = MembershipPurchase::change($order, $request->user(), $organisation, $donation, ['name' => $membership->application_data['name'] ?? null, 'phone' => $membership->application_data['phone'] ?? null]);
+            } else {
+                $membership = $this->memberships->apply($request->user(), $organisation, $data, $proofs);
+                // Which version of the organisation's terms they agreed to, and when.
+                $membership->update(['application_data' => array_merge((array) $membership->application_data, [
+                    '_terms' => ['version' => OrganisationPolicies::version($organisation), 'accepted_at' => now()->toIso8601String()],
+                ])]);
+                // Paid: its order, approved together with the payment.
+                $order = $paid ? MembershipPurchase::buy($request->user(), $organisation, $donation, 'together', [
+                    'name' => $membership->application_data['name'] ?? null,
+                    'phone' => $membership->application_data['phone'] ?? null,
+                ]) : null;
+            }
         } catch (\DomainException $e) {
             return $this->failed($request, $e->getMessage());
         } catch (ValidationException $e) {
@@ -141,10 +210,18 @@ class ApplicationController extends Controller
 
         $url = route('community.membership', OrganisationResolver::isMultiple() ? ['organisation' => $organisation->uid] : []);
         $message = 'Application sent. An administrator will review it.';
+        // Paid: on to the pay page (it comes back here afterwards).
+        if (! empty($order) && \Illuminate\Support\Facades\Route::has('payment.pay')) {
+            $url = route('payment.pay', ['uid' => $order->uid, 'return' => '/community/membership?organisation='.$organisation->uid]);
+            $message = 'Saved. Now pay '.number_format((float) $order->total, 2).' to become a member.';
+        }
 
         if ($request->expectsJson()) {
-            // The form engine follows redirect_url; the page then shows the message.
-            session()->flash('success', $message);
+            // The form engine follows redirect_url; the page then shows the message
+            // (not the pay page: it says what to pay already).
+            if (empty($order)) {
+                session()->flash('success', $message);
+            }
 
             return response()->json(['success' => true, 'message' => $message, 'redirect_url' => $url]);
         }

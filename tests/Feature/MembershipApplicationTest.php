@@ -32,7 +32,7 @@ class MembershipApplicationTest extends TestCase
     private function apply(array $data = [], array $proof = [])
     {
         // As the application form (form schema) sends it: field ids, proof__{id}.
-        $payload = $data + ['name' => 'Ann Roy', 'email' => 'ann@example.test', 'school_records' => [['level' => 'icse', 'year' => '1962']], 'accept_terms' => '1'];
+        $payload = $data + ['name' => 'Ann Roy', 'email' => 'ann@example.test', 'phone' => '9830012345', 'school_records' => [['level' => 'icse', 'year' => '1962']], 'accept_terms' => '1'];
         foreach ($proof as $id => $value) {
             $payload['proof__'.$id] = $value;
         }
@@ -260,13 +260,13 @@ class MembershipApplicationTest extends TestCase
         $this->postJson('/community/membership', ['name' => 'Ann Roy', 'school_records' => [['level' => 'icse', 'year' => 1962]]])
             ->assertStatus(422)->assertJsonValidationErrors('accept_terms');
 
-        $this->postJson('/community/membership', ['name' => 'Ann Roy', 'proof__registration_number' => str_repeat('x', 300), 'accept_terms' => '1'])
+        $this->postJson('/community/membership', ['name' => 'Ann Roy', 'email' => 'ann@example.test', 'phone' => '9830012345', 'proof__registration_number' => str_repeat('x', 300), 'accept_terms' => '1'])
             ->assertStatus(422)
             ->assertJsonPath('success', false)
             ->assertJsonValidationErrors(['school_records', 'proof__registration_number']);
 
         // Meta fields arrive under "meta", the school records as the repeater's rows.
-        $this->postJson('/community/membership', ['name' => 'Ann Roy', 'meta' => ['section' => 'B'], 'school_records' => [['level' => 'icse', 'year' => '1962']], 'accept_terms' => '1'])
+        $this->postJson('/community/membership', ['name' => 'Ann Roy', 'email' => 'ann@example.test', 'phone' => '9830012345', 'meta' => ['section' => 'B'], 'school_records' => [['level' => 'icse', 'year' => '1962']], 'accept_terms' => '1'])
             ->assertOk()
             ->assertJsonPath('redirect_url', url('/community/membership'));
         $this->assertSame('B', Membership::firstOrFail()->application_data['section']);

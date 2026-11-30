@@ -19,6 +19,7 @@ use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\MemberValue;
 use Iquesters\Community\Support\ProofFields;
 use Iquesters\Community\Support\SchoolLevels;
+use Iquesters\Community\Support\MemberPhone;
 use Iquesters\Foundation\System\Traits\Loggable;
 
 /**
@@ -40,7 +41,8 @@ class MemberDetailsController extends Controller
             'organisation' => $membership->organisation,
             'formId' => ApplicationForm::ensureDetailsFor($membership->organisation),
             'formData' => array_merge(
-                ['name' => $record->name, 'email' => $record->email, 'phone' => $record->phone],
+                ['name' => $record->name, 'email' => $record->email]
+                    + array_combine([MemberPhone::CODE_FIELD, 'phone'], MemberPhone::split($record->phone)),
                 $record->metaValues(),
                 ['school_records' => SchoolLevels::rows($record->schoolRecords)],
                 // The proof identifiers they gave (e.g. registration number).
@@ -63,7 +65,7 @@ class MemberDetailsController extends Controller
         foreach ($fields as $field) {
             $value = $request->input("meta.{$field['id']}", $request->input($field['id']));
             $input[$field['id']] = is_scalar($value) ? MemberValue::forField($field['id'], (string) $value) : null;
-            $rules[$field['id']] = DirectoryFields::rulesFor($field);
+            $rules[$field['id']] = MemberPhone::requireOnForms($field['id'], DirectoryFields::rulesFor($field));
             $attributes[$field['id']] = $field['label'];
         }
         [$schoolRows, $schoolErrors] = SchoolLevels::validate($membership->organisation, (array) $request->input('school_records', []));
@@ -79,6 +81,13 @@ class MemberDetailsController extends Controller
             return in_array(substr($key, 6), $haveFiles, true) ? array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r) : $r;
         })->all();
 
+        // The mobile: its country code beside it, the number checked for that country.
+        if (isset($rules['phone'])) {
+            $input[MemberPhone::CODE_FIELD] = is_scalar($request->input(MemberPhone::CODE_FIELD)) ? (string) $request->input(MemberPhone::CODE_FIELD) : null;
+            $rules = array_merge($rules, MemberPhone::rules($rules['phone']));
+            $attributes[MemberPhone::CODE_FIELD] = 'Country code';
+        }
+
         $validator = Validator::make($input + ['proof' => $proofs], $rules + $proofRules, [], $attributes + ProofFields::attributes());
         $validator->after(function ($validator) use ($schoolErrors) {
             foreach ($schoolErrors as $key => $message) {
@@ -92,6 +101,11 @@ class MemberDetailsController extends Controller
             ])->all();
 
             return response()->json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $errors], 422);
+        }
+
+        if (array_key_exists(MemberPhone::CODE_FIELD, $input)) {
+            $input['phone'] = MemberPhone::combine($input[MemberPhone::CODE_FIELD], $input['phone'] ?? null);
+            unset($input[MemberPhone::CODE_FIELD]);
         }
 
         $userId = (int) $request->user()->id;

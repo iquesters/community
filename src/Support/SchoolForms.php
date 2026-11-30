@@ -63,6 +63,12 @@ class SchoolForms
                         ['id' => 'from_year', 'label' => 'First year (empty: always)', 'type' => 'number', 'min' => 1800, 'max' => 2100],
                     ],
                 ],
+                // Checks the years people enter (application, event registration, uploads). Admins only: not on any public page.
+                ['id' => 'years', 'type' => 'section', 'label' => 'Years of passing',
+                    'description' => 'Only used to check the years people enter. It is not shown anywhere public.'],
+                ['id' => 'first_year', 'label' => 'Earliest year of passing', 'type' => 'number', 'min' => 1800, 'max' => (int) date('Y'),
+                    'placeholder' => 'e.g. 1962',
+                    'helperText' => "The year the school's first students passed out or left (not the year your association was founded). Years before it are refused. Empty: from ".SchoolLevels::DEFAULT_FIRST_YEAR.'.'],
             ],
         ];
     }
