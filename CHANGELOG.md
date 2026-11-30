@@ -5,8 +5,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (paid membership: one form, approved by its payment)
+- **When the membership has a price** (commerce product > ₹0, payment installed): the application form also shows the membership (name, validity, price), the donation (its message and amount buttons, as on events) and a live **Total**; *Continue to payment* saves the application and its order (ref_type `membership`) and opens the pay page.
+- **Paying approves it**: the order's membership line says "together", so verifying the payment makes them a member; an admin **can't approve before** (*Waiting for payment (MEM-0001): the membership is approved automatically once the payment is verified.*). Applications lists show *Waiting for payment* / *Payment being checked*. Membership orders made before (their lines said "separate") are approved by their payment too.
+- **The person sees where it stands**: *Waiting for your payment* (Pay now, **Change membership**) or *Payment being checked*, not "waiting for a decision". *Change membership* (also on the pay page) opens the form filled in, until they continue to payment: the same application and the same order, with the new donation.
+- **Free membership, or no payment module**: as before (the application waits for an admin).
+- **Email and mobile are required** on the application and *Edit my details* (bulk uploads unchanged). **The Terms and Privacy links sit under the "I agree" checkbox**, not above the form.
+- **Paying the membership on its own** (members' *Pay membership* card): the donation has the organisation's amount buttons too (form `community-membership-pay-donation-{uid}`).
+
+### Changed (mobile numbers)
+- **The membership forms' mobile has a country code** (the application and a member's *Edit my details*): every country's code (India first) beside the number, which is checked for that country, as on event registration (foundation's `MobileNumber`). Kept as `+919800000001`; the forms show it back split. Bulk uploads are unchanged (their cells carry the whole number). `MemberPhone`. Requires foundation `^2.2`.
+
+### Added (the organisation's public page)
+- **The membership button on the organisation's public page** (organisation `PublicPage`, when installed), for whoever is looking: *Join as member* (not signed in: sign in or sign up, then straight to the membership form with this organisation chosen); *Membership under review* for an application waiting for the admins, or a membership waiting in an order (e.g. an event registration with membership: unpaid → to the pay page, or its payment being checked); *You're a member* for members. `JoinButton::for()`.
+
 ### Changed (year of passing)
-- **The year someone passed out or left runs from the organisation's founding to this year**: no future years, none before the organisation's *Founded (year)* (its profile; 1900 when not set). On the membership application, the event's membership details and bulk uploads; the form fields show the same limits. `SchoolLevels::yearRange()`.
+- **The year someone passed out or left runs from the organisation's earliest year of passing to this year**: no future years, none before it. On the membership application, the event's membership details and bulk uploads; the form fields show the same limits. `SchoolLevels::yearRange()`, `firstYear()`.
+- **"Earliest year of passing"** is set on *Community → School levels* (section *Years of passing*; organisation meta `community_first_passing_year`; empty: from 1900). It is only used to check years and is not shown anywhere public. It is deliberately **not** the profile's public *Founded (year)*: an alumni association may be founded long after its school (the association in 2026, the school in 1962).
 
 ### Added (membership emails, with iquesters/notifications)
 - **Membership: please pay**: buying the membership on its own (Membership page) emails the order number, the amount and the pay link. Going back to an unpaid order sends nothing again.

@@ -33,6 +33,71 @@ class MembershipPurchase
 
     private const LINE = 'Iquesters\Commerce\Models\OrderLine';
 
+    /** Orders of a membership on its own: their ref_type (the pay page's "Change membership"). */
+    public const REF_TYPE = 'membership';
+
+    /**
+     * Whether membership here is paid: its product has a price and orders can be
+     * paid (payment installed). Then applying makes an order, paying approves it,
+     * and an admin doesn't approve before. Otherwise (free, or no payment module)
+     * the application waits for an admin as before.
+     */
+    public static function paid(?Organisation $organisation): bool
+    {
+        $product = self::product($organisation);
+
+        return $product && (float) $product->price > 0 && \Illuminate\Support\Facades\Route::has('payment.pay');
+    }
+
+    /** The membership line (and the donation, if any) of an order. */
+    private static function items(Authenticatable $user, Organisation $organisation, $product, float $donation, string $approval, array $person = []): array
+    {
+        $items = [[
+            'product' => $product,
+            'meta' => array_filter([
+                'person' => $person['name'] ?? $user->name ?? null,
+                'email' => $user->email ?? null,
+                'phone' => $person['phone'] ?? $user->phone ?? null,
+                'user_id' => $user->getAuthIdentifier(),
+                'role' => 'registrant',
+                // "together": paying approves the application; "separate": an admin decides it.
+                'approval' => $approval,
+            ], fn ($v) => $v !== null && $v !== ''),
+        ]];
+        // An optional donation, when the organisation offers one with every paid order.
+        if ($donation > 0) {
+            $donationProduct = self::donation($organisation);
+            if (! $donationProduct) {
+                throw new \DomainException('Donations are not taken with the membership.');
+            }
+            $items[] = ['product' => $donationProduct, 'amount' => $donation];
+        }
+
+        return $items;
+    }
+
+    /** Change an unpaid membership order before paying (the donation, the person's name / mobile): the same order. */
+    public static function change($order, Authenticatable $user, Organisation $organisation, float $donation, array $person = [])
+    {
+        $product = self::product($organisation);
+        if (! $product) {
+            throw new \DomainException('Membership is not on sale right now.');
+        }
+        $order = app(self::SERVICE)->change($order, self::items($user, $organisation, $product, $donation, 'together', $person), [
+            'by' => (int) $user->getAuthIdentifier(),
+            'note' => 'Membership changed by the applicant.',
+        ]);
+        $order->forceFill(array_filter(['buyer_name' => $person['name'] ?? null, 'buyer_phone' => $person['phone'] ?? null]))->save();
+
+        return $order;
+    }
+
+    /** The donation on an order (0 when none): to show it back on the form. */
+    public static function donationOn($order): float
+    {
+        return $order ? (float) $order->lines->where('product_type', 'donation')->sum('line_total') : 0.0;
+    }
+
     /**
      * A membership of theirs already in an order that isn't paid yet (e.g.
      * registered for an event with the membership, payment sent or due): the
@@ -118,7 +183,7 @@ class MembershipPurchase
     /**
      * @throws \DomainException
      */
-    public static function buy(Authenticatable $user, Organisation $organisation, float $donation = 0)
+    public static function buy(Authenticatable $user, Organisation $organisation, float $donation = 0, string $approval = 'separate', array $person = [])
     {
         $product = self::product($organisation);
         if (! $product) {
@@ -131,33 +196,12 @@ class MembershipPurchase
             return $pending;
         }
 
-        $items = [[
-            'product' => $product,
-            'meta' => array_filter([
-                'person' => $user->name ?? null,
-                'email' => $user->email ?? null,
-                'phone' => $user->phone ?? null,
-                'user_id' => $user->getAuthIdentifier(),
-                'role' => 'registrant',
-                // Paying doesn't approve an application: an admin decides it.
-                'approval' => 'separate',
-            ], fn ($v) => $v !== null && $v !== ''),
-        ]];
-        // An optional donation, when the organisation offers one with every paid order.
-        if ($donation > 0) {
-            $donationProduct = self::donation($organisation);
-            if (! $donationProduct) {
-                throw new \DomainException('Donations are not taken with the membership.');
-            }
-            $items[] = ['product' => $donationProduct, 'amount' => $donation];
-        }
-
         $order = app(self::SERVICE)->create($organisation, [
             'user_id' => $user->getAuthIdentifier(),
-            'name' => $user->name ?? null,
+            'name' => $person['name'] ?? $user->name ?? null,
             'email' => $user->email ?? null,
-            'phone' => $user->phone ?? null,
-        ], $items, ['prefix' => 'MEM', 'source' => 'membership']);
+            'phone' => $person['phone'] ?? $user->phone ?? null,
+        ], self::items($user, $organisation, $product, $donation, $approval, $person), ['prefix' => 'MEM', 'source' => 'membership', 'ref_type' => self::REF_TYPE]);
         // Only for a new order: going back to an unpaid one sends nothing again.
         CommunityNotifications::orderPlaced($order, $product, $user);
 

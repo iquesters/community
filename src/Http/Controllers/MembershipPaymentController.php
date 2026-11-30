@@ -6,6 +6,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Route;
+use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Organisation\Models\Organisation;
 
@@ -20,10 +21,21 @@ class MembershipPaymentController extends Controller
         $offered = MembershipPurchase::donation($organisation);
         $limits = $offered && method_exists($offered, 'amountLimits') ? $offered->amountLimits() : ['min' => 1, 'max' => null];
         $text = $offered && method_exists($offered, 'amountLimitsText') ? $offered->amountLimitsText() : '₹1 or more';
-        $donation = (float) ($request->validate(
-            ['donation' => ['nullable', 'numeric', 'min:'.$limits['min'], 'max:'.($limits['max'] ?? 10000000)]],
-            ['donation.min' => "A donation is {$text} (or leave it empty).", 'donation.max' => "A donation is {$text}."],
-        )['donation'] ?? 0);
+        // Suggested amounts as buttons (one picked, "Other amount" with the box, or none); else just the box.
+        $choices = $offered ? CommunityForms::donationChoices($offered) : [];
+        $data = $request->validate([
+            'donation_choice' => ['nullable', \Illuminate\Validation\Rule::in($choices ?: ['none'])],
+            'donation' => [
+                ...($choices ? ['exclude_unless:donation_choice,other', 'required'] : ['nullable']),
+                'numeric', 'min:'.$limits['min'], 'max:'.($limits['max'] ?? 10000000),
+            ],
+        ], [
+            'donation.required' => 'Enter the amount you would like to give.',
+            'donation_choice.in' => 'Choose one of the amounts, "Other amount" or "No thanks".',
+            'donation.min' => "A donation is {$text} (or leave it empty).",
+            'donation.max' => "A donation is {$text}.",
+        ]);
+        $donation = $offered ? CommunityForms::donationFrom($offered, $data) : 0.0;
 
         try {
             $order = MembershipPurchase::buy($request->user(), $organisation, $donation);

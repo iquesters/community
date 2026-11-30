@@ -34,7 +34,8 @@ class ApplicationForm
     public static function ensureFor(?Organisation $organisation): string
     {
         $slug = self::slugFor($organisation);
-        if (Schema::hasTable('form_schemas') && ! DB::table('form_schemas')->where('slug', $slug)->exists()) {
+        // A paid membership: rebuilt each time, so the price, its validity and the donation follow the products.
+        if (Schema::hasTable('form_schemas') && (MembershipPurchase::paid($organisation) || ! DB::table('form_schemas')->where('slug', $slug)->exists())) {
             self::syncOne($organisation);
         }
 
@@ -66,7 +67,8 @@ class ApplicationForm
             fn (array $f) => ($f['type'] ?? null) === 'file' ? array_merge($f, ['required' => false]) : $f,
             array_filter(
                 self::schema($organisation)['fields'],
-                fn (array $f) => ! in_array($f['id'] ?? '', ['organisation_uid', 'consent', 'accept_terms'], true)
+                // Not the agreement, nor the membership's price, donation and total (only when applying).
+                fn (array $f) => ! in_array($f['id'] ?? '', ['organisation_uid', 'consent', 'accept_terms', 'membership_offer', 'giving', 'donation_choice', 'donation', 'summary'], true)
             )
         ));
         $schema = [
@@ -124,6 +126,10 @@ class ApplicationForm
             $definition = $field['field'];
             $definition['id'] = $field['id'];
             $definition['meta'] = $field['meta'];
+            // Email and mobile: needed to reach a member (the directory may leave them optional for uploads).
+            if (in_array($field['id'], MemberPhone::REQUIRED_FIELDS, true)) {
+                $definition['required'] = true;
+            }
             unset($definition['optionsFrom']); // admin-only endpoints; static options stay
             $fields[] = $definition;
         }
@@ -148,25 +154,43 @@ class ApplicationForm
             ], fn ($value) => $value !== null);
         }
 
-        // The organisation's Terms / Privacy policy (links on the page, above the form).
+        // A paid membership (its product has a price): what it costs, an optional donation and
+        // the total (filled in by the page), then "Continue to payment" makes the order.
+        $paid = MembershipPurchase::paid($organisation);
+        if ($paid) {
+            $product = MembershipPurchase::product($organisation);
+            $validity = method_exists($product, 'validityText') ? $product->validityText() : null;
+            $fields[] = ['id' => 'membership_offer', 'type' => 'section', 'label' => 'Membership',
+                'description' => $product->name.($validity ? ', '.$validity : '').': ₹'.rtrim(rtrim(number_format((float) $product->price, 2), '0'), '.')
+                    ."\nYou pay after sending this form. Once the payment is confirmed, you are a member."];
+            if ($donation = MembershipPurchase::donation($organisation)) {
+                array_push($fields, ...CommunityForms::donationFields($organisation, $donation));
+            }
+            $fields[] = ['id' => 'summary', 'type' => 'section', 'label' => 'Total', 'description' => 'What you pay.'];
+        }
+
+        // The organisation's Terms / Privacy policy: their links right under the checkbox.
         $fields[] = ['id' => 'consent', 'type' => 'section', 'label' => 'Agreement'];
         $fields[] = [
             'id' => 'accept_terms',
-            'label' => "I have read and agree to this organisation's Terms and conditions and Privacy policy (linked above)",
+            'label' => "I have read and agree to this organisation's Terms and conditions and Privacy policy",
             'type' => 'checkbox',
             'required' => true,
-        ];
+        ] + ($organisation && class_exists(\Iquesters\Organisation\Support\OrganisationPolicies::class)
+            ? ['links' => \Iquesters\Organisation\Support\OrganisationPolicies::links($organisation)]
+            : []);
 
         return [
             'endpoint' => '/community/membership',
             'method' => 'POST',
             'defaultFieldSize' => 'auto',
-            'submitButtonLabel' => 'Apply',
+            'submitButtonLabel' => $paid ? 'Continue to payment' : 'Apply',
             'allowCancel' => false,
             'modes' => ['edit' => ['allowCancel' => false]],
             // The page shows the outcome (status card); a toast on top would repeat it.
             'disableSnackbar' => true,
-            'fields' => $fields,
+            // The mobile with its country code, checked for that country (as on event registration).
+            'fields' => MemberPhone::addCodeField($fields),
         ];
     }
 

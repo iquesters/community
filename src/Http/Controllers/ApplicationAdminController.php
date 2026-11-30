@@ -177,6 +177,15 @@ class ApplicationAdminController extends Controller
 
         $adminId = (int) $request->user()->id;
 
+        // A paid membership not paid yet: approved by its payment, not by hand.
+        if ($validated['decision'] === 'approve' && ($order = self::unpaidOrder($membership))) {
+            $message = 'Waiting for payment ('.$order->reference.'): the membership is approved automatically once the payment is verified.';
+
+            return $request->expectsJson()
+                ? response()->json(['success' => false, 'message' => $message], 422)
+                : back()->with('error', $message);
+        }
+
         try {
             match ($validated['decision']) {
                 'approve' => $this->memberships->approve($membership, $adminId, $validated['link_record_uid'] ?? null, $validated['note'] ?? null),
@@ -196,6 +205,18 @@ class ApplicationAdminController extends Controller
             : redirect()->route('community.applications.show', $membership->uid)->with('success', $message);
     }
 
+    /** The unpaid order of a paid membership's application (null: free, paid, or not in an order). */
+    public static function unpaidOrder(Membership $membership)
+    {
+        if ($membership->status !== Membership::STATUS_APPLIED || ! $membership->user || ! $membership->organisation
+            || ! \Iquesters\Community\Support\MembershipPurchase::paid($membership->organisation)) {
+            return null;
+        }
+        $product = \Iquesters\Community\Support\MembershipPurchase::product($membership->organisation);
+
+        return \Iquesters\Community\Support\MembershipPurchase::pendingOrder($membership->user, $product);
+    }
+
     private function row(Membership $membership): array
     {
         $data = (array) $membership->application_data;
@@ -209,7 +230,10 @@ class ApplicationAdminController extends Controller
             'batch' => $school,
             'organisation' => $membership->organisation?->name,
             'status' => $membership->status,
-            'status_label' => $membership->statusLabel(),
+            // A paid membership not paid yet: its payment, not a decision, comes next.
+            'status_label' => ($order = self::unpaidOrder($membership))
+                ? ($order->status === 'under_review' ? 'Payment being checked' : 'Waiting for payment')
+                : $membership->statusLabel(),
             'created_at' => $membership->created_at?->format('Y-m-d H:i'),
         ];
     }

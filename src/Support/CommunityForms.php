@@ -2,6 +2,8 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Organisation\Models\Organisation;
+
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -50,6 +52,104 @@ class CommunityForms
             'disableSnackbar' => true,
             'fields' => [],
         ]);
+    }
+
+    /** An organisation's "Pay membership" with its donation: community-membership-pay-donation-{uid}. */
+    public static function payDonationSlug(Organisation $organisation): string
+    {
+        return self::MEMBERSHIP_PAY_DONATION.'-'.strtolower($organisation->uid);
+    }
+
+    /**
+     * Make (or bring up to date) an organisation's "Pay membership" form with its
+     * donation (commerce donation product): its "Why give", its suggested amounts as
+     * buttons (one marked Suggested), "Other amount", and a plain "No thanks" once an
+     * amount is picked; nothing picked beforehand. Without suggestions: one amount box.
+     */
+    public static function syncPayDonation(Organisation $organisation, $product): string
+    {
+        $slug = self::payDonationSlug($organisation);
+        self::upsert($slug, 'Pay membership (with a donation): '.$organisation->name, [
+            'endpoint' => '/community/membership/{uid}/pay',
+            'method' => 'POST',
+            'submitButtonLabel' => 'Pay membership',
+            'allowCancel' => false,
+            'modes' => ['edit' => ['allowCancel' => false, 'allowDelete' => false]],
+            'disableSnackbar' => true,
+            'defaultFieldSize' => 12,
+            'fields' => self::donationFields($organisation, $product),
+        ]);
+
+        return $slug;
+    }
+
+    /** The donation's fields: "Support {organisation}", its amount buttons (or one box), "Other amount", "No thanks". */
+    public static function donationFields(Organisation $organisation, $product): array
+    {
+        $limits = $product->amountLimits();
+        $text = $product->amountLimitsText();
+        $fields = [[
+            'id' => 'giving', 'type' => 'section', 'label' => 'Support '.$organisation->name,
+            'description' => (method_exists($product, 'donationMessage') ? $product->donationMessage() : null)
+                ?? 'Would you like to add a donation? Every gift helps '.$organisation->name.'. It is optional.',
+        ]];
+        $amount = ['id' => 'donation', 'type' => 'number', 'min' => $limits['min'], 'step' => '1', 'helperText' => $text.'.']
+            + ($limits['max'] !== null ? ['max' => $limits['max']] : []);
+        $suggested = method_exists($product, 'suggestedAmounts') ? $product->suggestedAmounts() : [];
+        if ($suggested) {
+            $highlight = $product->highlightedAmount();
+            $options = array_map(fn (float $a) => ['value' => self::amountKey($a), 'label' => $product->formatAmount($a)]
+                + ($a === $highlight ? ['highlight' => true, 'badge' => 'Suggested'] : []), $suggested);
+            $options[] = ['value' => 'other', 'label' => 'Other amount'];
+            $options[] = ['value' => 'none', 'label' => 'No thanks', 'clear' => true];
+            $fields[] = ['id' => 'donation_choice', 'label' => 'Choose an amount', 'type' => 'radio', 'display' => 'buttons', 'options' => $options];
+            $fields[] = $amount + ['label' => 'Your amount', 'placeholder' => 'Enter the amount', 'showWhen' => ['field' => 'donation_choice', 'equals' => 'other']];
+        } else {
+            $fields[] = $amount + ['label' => 'Add a donation, ₹ (optional)', 'placeholder' => 'No donation', 'helperText' => $text.'; leave empty for none.'];
+        }
+
+        return $fields;
+    }
+
+    /** A saved donation as the form's choice: its suggested amount, "other", or none. */
+    public static function donationChoiceOf($product, float $donation): array
+    {
+        $choices = self::donationChoices($product);
+        if ($donation <= 0) {
+            return [];
+        }
+        if ($choices === []) {
+            return ['donation' => $donation];
+        }
+
+        return in_array(self::amountKey($donation), $choices, true)
+            ? ['donation_choice' => self::amountKey($donation)]
+            : ['donation_choice' => 'other', 'donation' => $donation];
+    }
+
+    /** The donation chosen on that form: a suggested amount, the amount typed for "Other", else 0. */
+    public static function donationFrom($product, array $data): float
+    {
+        $suggested = method_exists($product, 'suggestedAmounts') ? array_map(fn (float $a) => self::amountKey($a), $product->suggestedAmounts()) : [];
+        $choice = (string) ($data['donation_choice'] ?? '');
+        if ($suggested !== [] && $choice !== 'other') {
+            return in_array($choice, $suggested, true) ? round((float) $choice, 2) : 0.0;
+        }
+
+        return max(0, round((float) ($data['donation'] ?? 0), 2));
+    }
+
+    /** @return array<int, string> the choices that form accepts */
+    public static function donationChoices($product): array
+    {
+        $suggested = method_exists($product, 'suggestedAmounts') ? array_map(fn (float $a) => self::amountKey($a), $product->suggestedAmounts()) : [];
+
+        return $suggested ? [...$suggested, 'other', 'none'] : [];
+    }
+
+    private static function amountKey(float $amount): string
+    {
+        return rtrim(rtrim(number_format($amount, 2, '.', ''), '0'), '.');
     }
 
     public static function import(): array

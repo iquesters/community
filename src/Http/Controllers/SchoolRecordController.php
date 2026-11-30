@@ -93,7 +93,7 @@ class SchoolRecordController extends Controller
             'organisation' => $organisation,
             'organisations' => Organisation::query()->whereIn('id', CommunityAccess::manageableOrganisationIds($request->user()))->orderBy('name')->get(['uid', 'name']),
             'formId' => SchoolForms::LEVELS,
-            'formData' => ['uid' => $organisation->uid, 'levels' => SchoolLevels::for($organisation)],
+            'formData' => ['uid' => $organisation->uid, 'levels' => SchoolLevels::for($organisation), 'first_year' => SchoolLevels::firstYear($organisation)],
             'ownLevels' => $organisation->getMetaValue(SchoolLevels::META) !== null,
         ]);
     }
@@ -107,7 +107,9 @@ class SchoolRecordController extends Controller
             'levels.*.label' => ['required', 'string', 'max:64'],
             'levels.*.class' => ['required', 'integer', 'between:1,12'],
             'levels.*.from_year' => ['nullable', 'integer', 'between:1800,2100'],
-        ], [], ['levels.*.key' => 'short code', 'levels.*.label' => 'name', 'levels.*.class' => 'class', 'levels.*.from_year' => 'first year']);
+            // The earliest year people passed out or left (not the association's founding).
+            'first_year' => ['nullable', 'integer', 'between:1800,'.now()->year],
+        ], [], ['first_year' => 'earliest year of passing', 'levels.*.key' => 'short code', 'levels.*.label' => 'name', 'levels.*.class' => 'class', 'levels.*.from_year' => 'first year']);
 
         $levels = collect($request->input('levels'))->map(fn ($l) => [
             'key' => SchoolLevels::key((string) $l['key']),
@@ -131,6 +133,8 @@ class SchoolRecordController extends Controller
         }
 
         $organisation->setMetaValue(SchoolLevels::META, json_encode($levels->sortBy('class')->values()->all(), JSON_UNESCAPED_UNICODE));
+        $first = $request->input('first_year');
+        $organisation->setMetaValue(SchoolLevels::META_FIRST_YEAR, $first !== null && $first !== '' ? (string) (int) $first : null);
         ApplicationForm::syncOne($organisation);
         SchoolForms::syncRecords($organisation);
         static::logInfo('School levels saved', ['organisation' => $organisation->uid, 'by' => $request->user()->id]);

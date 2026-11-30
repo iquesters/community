@@ -23,6 +23,17 @@ class SchoolLevels
 
     public const META = 'community_school_levels';
 
+    /**
+     * The earliest year people passed out or left (e.g. 1962, when the school's first
+     * students left). Set on Community → School levels; only checks years, never shown
+     * publicly. Not the organisation's "Founded (year)": an alumni association may be
+     * founded long after its school (e.g. the association in 2026, the school in 1962).
+     */
+    public const META_FIRST_YEAR = 'community_first_passing_year';
+
+    /** Without a first year: from this one. */
+    public const DEFAULT_FIRST_YEAR = 1900;
+
     /** @return array<int, array{key: string, label: string, class: ?int, from_year: ?int}> */
     public static function for(?Organisation $organisation): array
     {
@@ -68,13 +79,21 @@ class SchoolLevels
         return null;
     }
 
-    /** The years one can have passed out or left: from the organisation's founding (its profile's "Founded (year)", else 1900) to this year. */
+    /** The years one can have passed out or left: from its earliest year of passing (else 1900) to this year. */
     public static function yearRange(?Organisation $organisation): array
     {
         $now = (int) now()->year;
-        $founded = $organisation ? (int) $organisation->getMetaValue('founded_year') : 0;
+        $first = self::firstYear($organisation);
 
-        return [$founded >= 1800 && $founded <= $now ? $founded : 1900, $now];
+        return [$first !== null && $first <= $now ? $first : self::DEFAULT_FIRST_YEAR, $now];
+    }
+
+    /** The organisation's earliest year of passing, if set (Community → School levels). */
+    public static function firstYear(?Organisation $organisation): ?int
+    {
+        $value = $organisation ? $organisation->getMetaValue(self::META_FIRST_YEAR) : null;
+
+        return is_numeric($value) && (int) $value >= 1800 ? (int) $value : null;
     }
 
     /**
@@ -88,7 +107,7 @@ class SchoolLevels
         $levels = collect(self::for($organisation))->keyBy('key');
         $clean = [];
         $errors = [];
-        // No future years; none before the school was founded.
+        // No future years; none before the earliest year of passing.
         [$minYear, $maxYear] = self::yearRange($organisation);
 
         foreach (array_values($rows) as $i => $row) {

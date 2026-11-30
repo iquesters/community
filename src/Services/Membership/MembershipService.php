@@ -18,6 +18,7 @@ use Iquesters\Community\Models\MembershipPeriod;
 use Iquesters\Community\Models\MembershipStatusHistory;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\MemberMatcher;
+use Iquesters\Community\Support\MemberPhone;
 use Iquesters\Community\Support\MemberValue;
 use Iquesters\Community\Support\ProofFields;
 use Iquesters\Community\Support\SchoolLevels;
@@ -98,6 +99,26 @@ class MembershipService
 
         static::logInfo('Membership application sent', ['membership' => $membership->uid, 'user_id' => $userId]);
         CommunityNotifications::applied($membership->fresh());
+
+        return $membership->fresh();
+    }
+
+    /**
+     * Change an application before paying for the membership (its details, proof):
+     * still "applied", the same application, noted in its history.
+     */
+    public function updateApplication(Membership $membership, array $data, array $proofs = []): Membership
+    {
+        if ($membership->status !== Membership::STATUS_APPLIED) {
+            throw new \DomainException('This application can no longer be changed.');
+        }
+        $clean = $this->validated($data, $proofs, $membership->organisation);
+        $userId = (int) $membership->user_id;
+        DB::transaction(function () use ($membership, $clean, $proofs, $userId) {
+            $membership->update(['application_data' => array_merge($clean, array_intersect_key((array) $membership->application_data, ['_terms' => 1])), 'updated_by' => $userId]);
+            $this->storeProofs($membership, $proofs);
+            $this->history($membership, Membership::STATUS_APPLIED, Membership::STATUS_APPLIED, 'Changed by the applicant before paying', $userId);
+        });
 
         return $membership->fresh();
     }
@@ -186,6 +207,13 @@ class MembershipService
             $attributes[$field['id']] = $field['label'];
         }
 
+        // The mobile: its country code beside it, the number checked for that country.
+        if (isset($rules['phone'])) {
+            $input[MemberPhone::CODE_FIELD] = is_scalar($data[MemberPhone::CODE_FIELD] ?? null) ? (string) $data[MemberPhone::CODE_FIELD] : null;
+            $rules = array_merge($rules, MemberPhone::rules($rules['phone']));
+            $attributes[MemberPhone::CODE_FIELD] = 'Country code';
+        }
+
         $validator = Validator::make($input + ['proof' => $proofs], $rules + ProofFields::rules(), [], $attributes);
         $validator->after(function ($validator) use ($schoolErrors) {
             foreach ($schoolErrors as $key => $message) {
@@ -193,6 +221,10 @@ class MembershipService
             }
         });
         $validator->validate();
+        if (array_key_exists(MemberPhone::CODE_FIELD, $input)) {
+            $input['phone'] = MemberPhone::combine($input[MemberPhone::CODE_FIELD], $input['phone'] ?? null);
+            unset($input[MemberPhone::CODE_FIELD]);
+        }
 
         return $input + ['school_records' => $schoolRecords];
     }

@@ -37,6 +37,19 @@ class CommunityServiceProvider extends BaseServiceProvider
         // Its messages (membership approved), when notifications is installed.
         \Iquesters\Community\Support\CommunityNotifications::register();
 
+        // The pay page's "Change membership" (payment's OrderChangeLinks): the form again, filled in.
+        if (class_exists(\Iquesters\Payment\Support\OrderChangeLinks::class)) {
+            \Iquesters\Payment\Support\OrderChangeLinks::register(\Iquesters\Community\Support\MembershipPurchase::REF_TYPE, fn ($order) => $order->organisation
+                ? route('community.membership', ['organisation' => $order->organisation->uid, 'change' => 1])
+                : null, 'Change membership');
+        }
+
+        // The organisation's public page (/o/{uid}): Join as member, or where they stand.
+        if (class_exists(\Iquesters\Organisation\Support\PublicPage::class)) {
+            app(\Iquesters\Organisation\Support\PublicPage::class)->action('membership',
+                fn ($organisation, $user) => \Iquesters\Community\Support\JoinButton::for($organisation, $user), 10);
+        }
+
         // People uploaded from a school's records become members when they sign in
         // with a matching verified email or phone, or verify it (AutoMembership).
         Event::listen(Login::class, fn (Login $event) => AutoMembership::check($event->user));
