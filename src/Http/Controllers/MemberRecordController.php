@@ -174,7 +174,7 @@ class MemberRecordController extends Controller
             'source' => $record->source,
             'school' => SchoolLevels::describe($record->organisation, $record->schoolRecords),
             'has_login' => $record->user_id ? 'Yes' : 'No',
-            'created_at' => $record->created_at?->format('Y-m-d H:i'),
+            'created_at' => (\Iquesters\Foundation\Support\LocalTime::show($record->created_at, 'datetime') ?: null),
         ] + $record->metaValues();
     }
 }

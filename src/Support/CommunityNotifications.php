@@ -189,7 +189,7 @@ class CommunityNotifications
         $data = (array) $membership->application_data;
         $period = MembershipPeriod::query()->where('membership_id', $membership->id)->where('status', MembershipPeriod::STATUS_ACTIVE)->orderByDesc('valid_until')->first();
         $validity = $period?->valid_until
-            ? 'Valid '.($period->valid_from ? $period->valid_from->format('j M Y').' – ' : 'until ').$period->valid_until->format('j M Y').'.'
+            ? 'Valid '.($period->valid_from ? \Iquesters\Foundation\Support\LocalTime::date($period->valid_from).' – ' : 'until ').\Iquesters\Foundation\Support\LocalTime::date($period->valid_until).'.'
             : '';
         $name = $membership->user?->name ?? ($data['name'] ?? '');
 

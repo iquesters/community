@@ -234,7 +234,7 @@ class ApplicationAdminController extends Controller
             'status_label' => ($order = self::unpaidOrder($membership))
                 ? ($order->status === 'under_review' ? 'Payment being checked' : 'Waiting for payment')
                 : $membership->statusLabel(),
-            'created_at' => $membership->created_at?->format('Y-m-d H:i'),
+            'created_at' => (\Iquesters\Foundation\Support\LocalTime::show($membership->created_at, 'datetime') ?: null),
         ];
     }
 

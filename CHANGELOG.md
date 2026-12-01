@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **Dates and times shown the way each viewer wants** (their time zone, date format and clock; foundation `LocalTime`): Applied on, the application history, member since, the applications and member records lists. Needs foundation 2.3. Stored times stay UTC; dates on their own (no time of day) are shown in the person's date format.
+
+## [1.4.1] – 2026-11-30
+
 ### Fixed
 - **Paying the membership on its own refuses a donation the organisation doesn't take with it** ("Donations are not taken with the membership."); since 1.4.0 such an amount was silently dropped.
 

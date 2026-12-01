@@ -23,7 +23,7 @@
                 <div class="flex-grow-1">
                     <div class="small text-success fw-semibold">{{ $memberLabel }}</div>
                     <div class="fs-5 fw-semibold">{{ $organisation->name }}</div>
-                    <div class="small text-muted">Member since {{ ($membership->decided_at ?? $membership->created_at)?->format('j M Y') }}</div>
+                    <div class="small text-muted">Member since {{ \Iquesters\Foundation\Support\LocalTime::show($membership->decided_at ?? $membership->created_at, 'date') }}</div>
                 </div>
                 @if (\Illuminate\Support\Facades\Route::has('organisations.profile.show'))
                     <a href="{{ route('organisations.profile.show', $organisation->uid) }}" class="btn btn-sm btn-outline-secondary">About {{ $organisation->name }}</a>
