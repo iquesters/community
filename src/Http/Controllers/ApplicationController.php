@@ -94,7 +94,8 @@ class ApplicationController extends Controller
             // Prefill: the application on hold, else what the user's account knows (a rejected one starts afresh).
             'formData' => array_merge(
                 ($membership && ! $rejected ? (array) $membership->application_data : [
-                    'name' => $request->user()->name ?? null,
+                    // Only a real name (not the one guessed from their email at sign-up).
+                    'name' => \Iquesters\Foundation\Support\PersonName::real($request->user()),
                     'email' => $request->user()->email ?? null,
                     'phone' => $request->user()->phone ?? null,
                 ]),

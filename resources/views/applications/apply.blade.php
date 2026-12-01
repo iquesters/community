@@ -145,6 +145,10 @@
                 };
                 form.addEventListener('input', refresh);
                 form.addEventListener('change', refresh);
+                // A tap on an amount (a label over a radio): phones don't always send "change" for it.
+                form.addEventListener('click', (e) => { if (e.target.closest('label, input[type="radio"], button')) setTimeout(refresh, 0); });
+                // Back on the page (a phone's back button keeps the page and its picks): work it out again.
+                window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
                 refresh();
                 return true;
             };
