@@ -76,7 +76,7 @@
                         @if ($membership->decision_note && in_array($status, [Membership::STATUS_ON_HOLD, Membership::STATUS_REJECTED], true))
                             <div class="mt-2"><span class="fw-semibold">Note from the administrator:</span> {{ $membership->decision_note }}</div>
                         @endif
-                        <div class="text-muted mt-1">Applied {{ $membership->created_at?->format('j M Y') }}</div>
+                        <div class="text-muted mt-1">Applied {{ \Iquesters\Foundation\Support\LocalTime::show($membership->created_at, 'date') }}</div>
                         @if ($order && $status === Membership::STATUS_APPLIED && \Illuminate\Support\Facades\Route::has('payment.pay'))
                             <div class="d-flex flex-wrap gap-2 mt-2">
                                 <a href="{{ route('payment.pay', ['uid' => $order->uid, 'return' => '/community/membership?organisation='.$organisation->uid]) }}" class="btn btn-sm btn-primary">

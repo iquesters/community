@@ -29,7 +29,7 @@
                         <div class="text-muted ms-4">
                             {{ $productNames[$period->product_id] ?? 'Membership' }}:
                             @if ($period->valid_until)
-                                {{ $period->valid_from ? $period->valid_from->format('j M Y').' – ' : 'until ' }}{{ $period->valid_until->format('j M Y') }}{{ $period->valid_until->isPast() ? ' (ended)' : '' }}
+                                {{ $period->valid_from ? \Iquesters\Foundation\Support\LocalTime::date($period->valid_from).' – ' : 'until ' }}{{ \Iquesters\Foundation\Support\LocalTime::date($period->valid_until) }}{{ $period->valid_until->isPast() ? ' (ended)' : '' }}
                             @else
                                 no end date
                             @endif

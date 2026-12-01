@@ -10,7 +10,7 @@
             <div>
                 <div class="fw-semibold">{{ $product->name }}</div>
                 <div class="text-muted">
-                    @if ($product->valid_until)Valid {{ $product->valid_from?->format('j M Y') }} – {{ $product->valid_until->format('j M Y') }} · @endif
+                    @if ($product->valid_until)Valid {{ \Iquesters\Foundation\Support\LocalTime::date($product->valid_from) }} – {{ \Iquesters\Foundation\Support\LocalTime::date($product->valid_until) }} · @endif
                     ₹{{ rtrim(rtrim(number_format((float) $product->price, 2), '0'), '.') }}
                 </div>
             </div>

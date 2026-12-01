@@ -14,7 +14,7 @@
 <ul class="list-unstyled small mb-0">
     @foreach ($membership->histories as $history)
         <li class="py-1 border-bottom">
-            <span class="text-muted">{{ $history->created_at?->format('j M Y, H:i') }}</span>
+            <span class="text-muted">{{ \Iquesters\Foundation\Support\LocalTime::show($history->created_at, 'datetime') }}</span>
             · {{ Membership::LABELS[$history->to_status] ?? $history->to_status }}
             · <span class="text-muted">{{ $history->changedBy?->name ?? 'System' }}</span>
             @if ($history->note)<div class="text-muted">{{ $history->note }}</div>@endif
