@@ -33,7 +33,7 @@ class ApplicationTable
                 'columns' => [
                     ['data' => 'name', 'title' => 'Name', 'visible' => true, 'link' => true, 'form-schema-uid' => ApplicationForm::SLUG],
                     ['data' => 'email', 'title' => 'Account', 'visible' => true],
-                    ['data' => 'school', 'title' => 'At school', 'visible' => true],
+                    ['data' => 'school', 'title' => 'At school', 'visible' => true, 'orderable' => false],
                     ['data' => 'organisation', 'title' => 'Organisation', 'visible' => true],
                     ['data' => 'status_label', 'title' => 'Status', 'visible' => true],
                     ['data' => 'created_at', 'title' => 'Applied', 'visible' => true],

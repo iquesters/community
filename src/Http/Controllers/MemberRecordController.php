@@ -49,11 +49,23 @@ class MemberRecordController extends Controller
         $offset = max(0, (int) $request->query('offset', 0));
         $length = min(100, max(1, (int) $request->query('length', 25)));
         $total = (clone $query)->count();
-        $sort = (string) $request->query('sort', '');
-        $column = ltrim($sort, '-');
-        in_array($column, ['name', 'email', 'source', 'created_at'], true)
-            ? $query->orderBy($column, str_starts_with($sort, '-') ? 'desc' : 'asc')
-            : $query->orderByDesc('created_at');
+        // The table's column → what it sorts by; ?sort=source,name sorts by several (Shift-click).
+        $sorts = [
+            'name' => 'member_records.name',
+            'email' => 'member_records.email',
+            'phone' => 'member_records.phone',
+            'has_login' => DB::raw('case when member_records.user_id is null then 0 else 1 end'),
+            'source' => 'member_records.source',
+            'created_at' => 'member_records.created_at',
+        ];
+        $sorted = false;
+        foreach (array_filter(explode(',', (string) $request->query('sort', ''))) as $sort) {
+            if ($column = $sorts[ltrim($sort, '-')] ?? null) {
+                $query->orderBy($column, str_starts_with($sort, '-') ? 'desc' : 'asc');
+                $sorted = true;
+            }
+        }
+        $sorted ? $query->orderByDesc('member_records.id') : $query->orderByDesc('member_records.created_at');
 
         $rows = $query->skip($offset)->take($length)->get()->map(fn (MemberRecord $r) => $this->row($r))->all();
 

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Fixed
+- **Every column header sorts**, by what the column shows (a status by its status, an amount by the amount, a date by the date), not only a few; **Shift-click sorts by several columns** (`?sort=status_label,-created_at`). Columns worked out per row (At school) no longer show a sort arrow that did nothing. Directory (Name and each public field), Applications (Account, Organisation) and Member records (Phone, On the app) sort too.
+
+## [1.5.1] – 2026-12-01
+
+### Fixed
 - **Name is prefilled only when it's a real name**: an account made with a sign-in code gets a name guessed from its email (`pritam@…` → *Pritam*) or phone (*User 0001*); the membership application form now leaves *Name* empty for such an account, so the person types their real name (a name they typed, or from Google, is still filled in). Needs foundation 2.4 (`PersonName`).
 - **The membership form's total follows every tap on a donation amount, on phones too**, and is worked out again when coming back to the page (the phone's back button).
 
