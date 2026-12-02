@@ -74,7 +74,7 @@ class CommunitySeeder extends BaseSeeder
                                 ],
                                 ['data' => 'email', 'title' => 'Email', 'visible' => true],
                                 ['data' => 'phone', 'title' => 'Phone', 'visible' => true],
-                                ['data' => 'school', 'title' => 'At school', 'visible' => true],
+                                ['data' => 'school', 'title' => 'At school', 'visible' => true, 'orderable' => false],
                                 ['data' => 'has_login', 'title' => 'On the app', 'visible' => true],
                                 ['data' => 'source', 'title' => 'Source', 'visible' => true],
                                 ['data' => 'created_at', 'title' => 'Added', 'visible' => true],

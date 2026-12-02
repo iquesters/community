@@ -381,8 +381,23 @@ class ApplicationController extends Controller
                 ->selectRaw('1')->from('member_record_metas')
                 ->whereColumn('member_record_metas.ref_parent', 'member_records.id')
                 ->where('meta_key', $request->query('field'))
-                ->where('meta_value', (string) $request->query('value'))))
-            ->orderBy('name');
+                ->where('meta_value', (string) $request->query('value'))));
+
+        // A column header sorts by it (Name, or a public field); ?sort=city,name sorts by several (Shift-click).
+        $sorted = false;
+        foreach (array_filter(explode(',', (string) $request->query('sort', ''))) as $sort) {
+            $key = ltrim($sort, '-');
+            $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
+            if ($key === 'name') {
+                $query->orderBy('member_records.name', $direction);
+                $sorted = true;
+            } elseif (in_array($key, $publicIds, true)) {
+                $query->orderBy(\Illuminate\Support\Facades\DB::table('member_record_metas')->select('meta_value')
+                    ->whereColumn('member_record_metas.ref_parent', 'member_records.id')->where('meta_key', $key)->limit(1), $direction);
+                $sorted = true;
+            }
+        }
+        $sorted ? $query->orderBy('member_records.id') : $query->orderBy('member_records.name');
 
         $total = (clone $query)->count();
 

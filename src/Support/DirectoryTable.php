@@ -23,7 +23,7 @@ class DirectoryTable
         $columns = [
             ['data' => 'name', 'title' => 'Name', 'visible' => true],
             // ICSE 2003 · ISC 2005, or "Left after Class 8, 1998": always shown.
-            ['data' => 'school', 'title' => 'At school', 'visible' => true],
+            ['data' => 'school', 'title' => 'At school', 'visible' => true, 'orderable' => false],
         ];
         foreach (DirectoryFields::all() as $field) {
             if (in_array($field['id'], $public, true) && ! in_array($field['id'], ['email', 'phone'], true)) {

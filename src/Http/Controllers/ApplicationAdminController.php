@@ -29,7 +29,6 @@ use Iquesters\Foundation\System\Http\ApiResponse;
 class ApplicationAdminController extends Controller
 {
     /** Sort fields the table may ask for. */
-    private const SORTS = ['created_at' => 'created_at', 'status' => 'status', 'name' => 'application_data->name'];
 
     public function __construct(private MembershipService $memberships) {}
 
@@ -76,10 +75,18 @@ class ApplicationAdminController extends Controller
 
         $total = (clone $query)->count();
 
+        // The table's column → what it sorts by; ?sort=status_label,-created_at sorts by several (Shift-click).
+        $users = (new (\Iquesters\Foundation\Support\UserModel::name()))->getTable();
+        $sorts = [
+            'name' => 'memberships.application_data->name',
+            'email' => \Illuminate\Support\Facades\DB::table($users)->select('email')->whereColumn("{$users}.id", 'memberships.user_id'),
+            'organisation' => \Iquesters\Organisation\Models\Organisation::query()->select('name')->whereColumn('organisations.id', 'memberships.organisation_id'),
+            'status_label' => 'memberships.status', 'status' => 'memberships.status',
+            'created_at' => 'memberships.created_at',
+        ];
         $sorted = false;
         foreach (array_filter(explode(',', (string) $request->query('sort', ''))) as $sort) {
-            $column = self::SORTS[ltrim($sort, '-')] ?? null;
-            if ($column) {
+            if ($column = $sorts[ltrim($sort, '-')] ?? null) {
                 $query->orderBy($column, str_starts_with($sort, '-') ? 'desc' : 'asc');
                 $sorted = true;
             }
