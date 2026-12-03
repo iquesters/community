@@ -78,6 +78,10 @@ class ApplicationController extends Controller
         $changing = $membershipOrder && $request->boolean('change') && $membershipOrder->isChangeable();
         $donationProduct = $paid ? MembershipPurchase::donation($organisation) : null;
 
+        // Their mobile only when it is theirs (verified, or saved by them in Settings), never one an admin typed.
+        $own = \Iquesters\Foundation\Support\PersonPhone::real($request->user());
+        $accountPhone = $own ? $own[0].preg_replace('/\D+/', '', $own[1]) : null;
+
         return view('community::applications.apply', [
             'paid' => $paid,
             'membershipOrder' => $membershipOrder,
@@ -97,11 +101,11 @@ class ApplicationController extends Controller
                     // Only a real name (not the one guessed from their email at sign-up).
                     'name' => \Iquesters\Foundation\Support\PersonName::real($request->user()),
                     'email' => $request->user()->email ?? null,
-                    'phone' => $request->user()->phone ?? null,
+                    'phone' => $accountPhone,
                 ]),
                 // The mobile as the form has it: the country code apart from the number.
                 array_combine([MemberPhone::CODE_FIELD, 'phone'], MemberPhone::split(
-                    $membership && ! $rejected ? ($membership->application_data['phone'] ?? null) : ($request->user()->phone ?? null)
+                    $membership && ! $rejected ? ($membership->application_data['phone'] ?? null) : $accountPhone
                 )),
                 ['organisation_uid' => $organisation?->uid]
             ) + ($membership && ! $rejected ? $this->proofValues($membership) : [])
