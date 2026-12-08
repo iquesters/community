@@ -18,6 +18,7 @@ use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\DirectoryTable;
+use Iquesters\Community\Support\MembershipApplication;
 use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\ProofFields;
@@ -34,7 +35,7 @@ use Iquesters\Organisation\Support\OrganisationPolicies;
  */
 class ApplicationController extends Controller
 {
-    public function __construct(private MembershipService $memberships) {}
+    public function __construct(private MembershipService $memberships, private MembershipApplication $application) {}
 
     public function show(Request $request): View|RedirectResponse
     {
@@ -78,10 +79,6 @@ class ApplicationController extends Controller
         $changing = $membershipOrder && $request->boolean('change') && $membershipOrder->isChangeable();
         $donationProduct = $paid ? MembershipPurchase::donation($organisation) : null;
 
-        // Their mobile only when it is theirs (verified, or saved by them in Settings), never one an admin typed.
-        $own = \Iquesters\Foundation\Support\PersonPhone::real($request->user());
-        $accountPhone = $own ? $own[0].preg_replace('/\D+/', '', $own[1]) : null;
-
         return view('community::applications.apply', [
             'paid' => $paid,
             'membershipOrder' => $membershipOrder,
@@ -96,21 +93,7 @@ class ApplicationController extends Controller
             'formId' => ApplicationForm::ensureFor($organisation),
             'memberLabel' => DirectoryFields::conf()->member_label,
             // Prefill: the application on hold, else what the user's account knows (a rejected one starts afresh).
-            'formData' => array_merge(
-                ($membership && ! $rejected ? (array) $membership->application_data : [
-                    // Only a real name (not the one guessed from their email at sign-up).
-                    'name' => \Iquesters\Foundation\Support\PersonName::real($request->user()),
-                    'email' => $request->user()->email ?? null,
-                    'phone' => $accountPhone,
-                ]),
-                // The mobile as the form has it: the country code apart from the number.
-                array_combine([MemberPhone::CODE_FIELD, 'phone'], MemberPhone::split(
-                    $membership && ! $rejected ? ($membership->application_data['phone'] ?? null) : $accountPhone
-                )),
-                ['organisation_uid' => $organisation?->uid]
-            ) + ($membership && ! $rejected ? $this->proofValues($membership) : [])
-                // Changing: the donation as given.
-                + ($changing && $donationProduct ? CommunityForms::donationChoiceOf($donationProduct, MembershipPurchase::donationOn($membershipOrder)) : []),
+            'formData' => MembershipApplication::prefill($request->user(), $organisation, $membership, (bool) $changing),
         ]);
     }
 
@@ -128,97 +111,26 @@ class ApplicationController extends Controller
             return $this->failed($request, 'Choose an organisation.');
         }
 
-        $data = [];
-        foreach (DirectoryFields::all() as $field) {
-            $data[$field['id']] = $request->input("meta.{$field['id']}", $request->input($field['id']));
-        }
-        $data['school_records'] = (array) $request->input('school_records', []);
-        // The mobile's country code (checked with the number).
-        $data[MemberPhone::CODE_FIELD] = $request->input(MemberPhone::CODE_FIELD);
-
-        // On this form: email and mobile must be given (to reach the member), and the terms agreed to.
-        // The service checks the rest (formats, school records, proof).
-        $errors = collect(MemberPhone::REQUIRED_FIELDS)
-            ->filter(fn ($id) => DirectoryFields::find($id) && trim((string) ($data[$id] ?? '')) === '')
-            ->mapWithKeys(fn ($id) => [$id => [($id === 'email' ? 'Email' : 'Mobile').' is required.']])
-            ->all();
-        if (! $request->boolean('accept_terms')) {
-            $errors['accept_terms'] = ["Please agree to the organisation's Terms and Privacy policy."];
-        }
-        if ($errors !== []) {
-            return $request->expectsJson()
-                ? response()->json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $errors], 422)
-                : back()->withInput()->withErrors($errors);
-        }
         $proofs = [];
         foreach (ProofFields::all() as $proof) {
             $key = ApplicationForm::PROOF_PREFIX.$proof['id'];
             $proofs[$proof['id']] = $request->file($key) ?? $request->input($key);
         }
 
-        // A paid membership: the donation chosen with it (within its limits).
-        $paid = MembershipPurchase::paid($organisation);
-        $donation = 0.0;
-        if ($paid && ($donationProduct = MembershipPurchase::donation($organisation))) {
-            $limits = $donationProduct->amountLimits();
-            $choices = CommunityForms::donationChoices($donationProduct);
-            $checked = \Illuminate\Support\Facades\Validator::make($request->only(['donation_choice', 'donation']), [
-                'donation_choice' => ['nullable', \Illuminate\Validation\Rule::in($choices ?: ['none'])],
-                'donation' => [...($choices ? ['exclude_unless:donation_choice,other', 'required'] : ['nullable']), 'numeric', 'min:'.$limits['min'], 'max:'.($limits['max'] ?? 10000000)],
-            ], [
-                'donation.required' => 'Enter the amount you would like to give.',
-                'donation.min' => 'A donation is '.$donationProduct->amountLimitsText().' (or none).',
-                'donation.max' => 'A donation is '.$donationProduct->amountLimitsText().'.',
-            ]);
-            if ($checked->fails()) {
-                return response()->json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $checked->errors()->toArray()], 422);
-            }
-            $donation = CommunityForms::donationFrom($donationProduct, $checked->validated());
-        }
-
         try {
-            $current = $this->memberships->current($request->user(), $organisation);
-            $order = $paid && $current?->status === Membership::STATUS_APPLIED
-                ? MembershipPurchase::pendingOrder($request->user(), MembershipPurchase::product($organisation))
-                : null;
-            if ($order) {
-                // Changing before paying: the same application and the same order.
-                if (! $order->isChangeable()) {
-                    throw new \DomainException('You have gone on to pay, so this can no longer be changed. Please contact the organisers.');
-                }
-                $membership = $this->memberships->updateApplication($current, $data, $proofs);
-                $order = MembershipPurchase::change($order, $request->user(), $organisation, $donation, ['name' => $membership->application_data['name'] ?? null, 'phone' => $membership->application_data['phone'] ?? null]);
-            } else {
-                $membership = $this->memberships->apply($request->user(), $organisation, $data, $proofs);
-                // Which version of the organisation's terms they agreed to, and when.
-                $membership->update(['application_data' => array_merge((array) $membership->application_data, [
-                    '_terms' => ['version' => OrganisationPolicies::version($organisation), 'accepted_at' => now()->toIso8601String()],
-                ])]);
-                // Paid: its order, approved together with the payment.
-                $order = $paid ? MembershipPurchase::buy($request->user(), $organisation, $donation, 'together', [
-                    'name' => $membership->application_data['name'] ?? null,
-                    'phone' => $membership->application_data['phone'] ?? null,
-                ]) : null;
-            }
+            ['order' => $order, 'message' => $message] = $this->application->submit($request->user(), $organisation, $request->all(), $proofs);
         } catch (\DomainException $e) {
             return $this->failed($request, $e->getMessage());
         } catch (ValidationException $e) {
-            // Errors under the form's fields: proof.{id} is proof__{id} there.
-            $errors = collect($e->errors())->mapWithKeys(fn ($messages, $key) => [
-                str_starts_with($key, 'proof.') ? ApplicationForm::PROOF_PREFIX.substr($key, 6) : $key => $messages,
-            ])->all();
-
             return $request->expectsJson()
-                ? response()->json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $errors], 422)
-                : back()->withInput()->withErrors($errors);
+                ? response()->json(['success' => false, 'message' => 'Please check the highlighted fields.', 'errors' => $e->errors()], 422)
+                : back()->withInput()->withErrors($e->errors());
         }
 
         $url = route('community.membership', OrganisationResolver::isMultiple() ? ['organisation' => $organisation->uid] : []);
-        $message = 'Application sent. An administrator will review it.';
         // Paid: on to the pay page (it comes back here afterwards).
         if (! empty($order) && \Illuminate\Support\Facades\Route::has('payment.pay')) {
             $url = route('payment.pay', ['uid' => $order->uid, 'return' => '/community/membership?organisation='.$organisation->uid]);
-            $message = 'Saved. Now pay '.number_format((float) $order->total, 2).' to become a member.';
         }
 
         if ($request->expectsJson()) {
@@ -245,15 +157,6 @@ class ApplicationController extends Controller
         return $request->expectsJson()
             ? response()->json(['success' => false, 'message' => $message], 422)
             : back()->withInput()->with('error', $message);
-    }
-
-    /** Identifier proofs already sent, for prefilling the form (files can't be prefilled). */
-    private function proofValues(Membership $membership): array
-    {
-        return $membership->proofs
-            ->where('kind', ApplicationProof::KIND_IDENTIFIER)
-            ->mapWithKeys(fn ($proof) => [ApplicationForm::PROOF_PREFIX.$proof->field => $proof->value])
-            ->all();
     }
 
     /**

@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Join from the apps** (`/api/community/v1/me/membership/{organisation uid}`, Bearer token): `GET` where the person stands (`status`: none, member, under_review, to_pay, payment_checking, in_order, rejected), whether they may send the form (`may_apply`, `reason`), the website's application form (form schema) with its prefill, a paid membership's `price` and order, and the proofs asked as files (`file_fields`); `POST` applies (a paid membership: and its order to pay), or changes a paid one before going on to pay. The Membership page and the API share `Support\MembershipApplication` (prefill, checks, application and order).
+
 ### Changed
 - **The membership form prefills the mobile only when it is the person's own**: verified (they signed in with it by code) or saved by them in Settings (foundation `PersonPhone`); a number an admin typed is left for them to type. An application on hold still shows its own number. Needs foundation 2.5.
 

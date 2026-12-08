@@ -46,3 +46,9 @@ Approval status is separate from payment and validity, which come with membershi
 2. `import($token, $userId, 'skip'|'update')` creates the valid rows in one transaction. `existing` rows are skipped, or updated (only cells with a value) when exactly one record matches. The token can be used once.
 
 Web: `community.members.import.index | template | preview | store` (`/community/members/import`). API: see the [CHANGELOG](../../CHANGELOG.md). Both need `ensure.admin` (super-admin); organisation admins come with the tenant policy.
+
+## Joining from an app
+
+`GET /api/community/v1/me/membership/{organisation uid}` (Bearer token) answers `{organisation, member_label, status, may_apply, reason, paid, price, order_uid, changing, form: {fields, submit_label}, file_fields, values}`.
+`status`: `none`, `member`, `under_review` (the admins are checking it; on hold: `may_apply` to send it again), `to_pay` (a paid one waiting for payment; `changing` while it may still change), `payment_checking`, `in_order` (being paid with something else, e.g. an event registration), `rejected` (may apply afresh).
+`POST` the same path with the form (multipart when a proof is a file) applies: `{status, order_uid, to_pay, message}`; pay `order_uid` with the payment API. 422 with `errors` by field (`proof__{id}`, `accept_terms`, `donation`…). The website's Membership page and the API both use `Support\MembershipApplication`.
