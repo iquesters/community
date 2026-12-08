@@ -89,7 +89,8 @@ class CommunityForms
         $limits = $product->amountLimits();
         $text = $product->amountLimitsText();
         $fields = [[
-            'id' => 'giving', 'type' => 'section', 'label' => 'Support '.$organisation->name,
+            // Stands out (a tinted panel), so people notice they can give.
+            'id' => 'giving', 'type' => 'section', 'label' => 'Support '.$organisation->name, 'highlight' => true,
             'description' => (method_exists($product, 'donationMessage') ? $product->donationMessage() : null)
                 ?? 'Would you like to add a donation? Every gift helps '.$organisation->name.'. It is optional.',
         ]];

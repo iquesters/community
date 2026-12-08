@@ -15,23 +15,27 @@ $ulid = '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}';
 Route::middleware('web')->group(function () use ($ulid) {
     // Any signed-in user: apply for membership and follow the application.
     Route::middleware('auth')->prefix('community')->group(function () use ($ulid) {
-        // "Membership": apply and follow the application; the member's home once approved.
-        Route::get('/membership', [ApplicationController::class, 'show'])->name('community.membership');
-        // Members only (others are sent to Membership).
-        Route::get('/directory', [ApplicationController::class, 'directoryPage'])->name('community.directory');
-        Route::get('/directory/data', [ApplicationController::class, 'directoryData'])->name('community.directory.data');
-        // Multiple organisations: the choice form on Membership.
-        Route::get('/membership/organisations', [ApplicationController::class, 'organisationOptions'])->name('community.membership.organisations');
-        Route::post('/membership/organisation', [ApplicationController::class, 'chooseOrganisation'])->name('community.membership.organisation');
-        // The application form (form schema) posts here.
-        Route::post('/membership', [ApplicationController::class, 'store'])->name('community.membership.apply');
-        // Pay the membership on its own (commerce + payment): an order, then the pay page.
-        Route::post('/membership/{uid}/pay', [MembershipPaymentController::class, 'store'])->where('uid', '[A-Za-z0-9-]+')->name('community.membership.pay');
-        // A member edits their own details (their approved membership; checked in the controller).
-        Route::get('/membership/details/{uid}', [MemberDetailsController::class, 'edit'])->where('uid', $ulid)->name('community.membership.details');
-        Route::put('/membership/details/{uid}', [MemberDetailsController::class, 'update'])->where('uid', $ulid)->name('community.membership.details.update');
-        // Old address of the apply page.
-        Route::get('/apply', [ApplicationController::class, 'legacy'])->name('community.apply.show');
+        // Attendee pages: off with the community setting public_pages (then they go to the public site).
+        Route::middleware('public.pages:community')->group(function () use ($ulid) {
+            // "Membership": apply and follow the application; the member's home once approved.
+            Route::get('/membership', [ApplicationController::class, 'show'])->name('community.membership');
+            // Members only (others are sent to Membership).
+            Route::get('/directory', [ApplicationController::class, 'directoryPage'])->name('community.directory');
+            Route::get('/directory/data', [ApplicationController::class, 'directoryData'])->name('community.directory.data');
+            // Multiple organisations: the choice form on Membership.
+            Route::get('/membership/organisations', [ApplicationController::class, 'organisationOptions'])->name('community.membership.organisations');
+            Route::post('/membership/organisation', [ApplicationController::class, 'chooseOrganisation'])->name('community.membership.organisation');
+            // The application form (form schema) posts here.
+            Route::post('/membership', [ApplicationController::class, 'store'])->name('community.membership.apply');
+            // Pay the membership on its own (commerce + payment): an order, then the pay page.
+            Route::post('/membership/{uid}/pay', [MembershipPaymentController::class, 'store'])->where('uid', '[A-Za-z0-9-]+')->name('community.membership.pay');
+            // A member edits their own details (their approved membership; checked in the controller).
+            Route::get('/membership/details/{uid}', [MemberDetailsController::class, 'edit'])->where('uid', $ulid)->name('community.membership.details');
+            Route::put('/membership/details/{uid}', [MemberDetailsController::class, 'update'])->where('uid', $ulid)->name('community.membership.details.update');
+            // Old address of the apply page.
+            Route::get('/apply', [ApplicationController::class, 'legacy'])->name('community.apply.show');
+        });
+
         // The applicant or a platform admin (checked in the controller).
         Route::get('/proofs/{uid}', [ApplicationProofController::class, 'download'])
             ->where('uid', $ulid)

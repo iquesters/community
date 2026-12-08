@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\PublicSite;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Route;
 use Iquesters\Community\Models\Membership;
@@ -155,7 +156,7 @@ class CommunityNotifications
             'membership' => (string) ($product->name ?? 'Membership'),
             'reference' => (string) $order->reference,
             'amount' => $money,
-            'pay_url' => Route::has('payment.pay') ? route('payment.pay', $order->uid) : '',
+            'pay_url' => Route::has('payment.pay') ? PublicSite::route('payment.pay', $order->uid) : '',
         ], $order);
     }
 
@@ -176,7 +177,7 @@ class CommunityNotifications
             'name' => (string) $name,
             'organisation' => $membership->organisation?->name ?? '',
             'note' => $note,
-            'membership_url' => Route::has('community.membership') ? route('community.membership', ['organisation' => $membership->organisation?->uid]) : '',
+            'membership_url' => Route::has('community.membership') ? PublicSite::route('community.membership', ['organisation' => $membership->organisation?->uid]) : '',
         ], $membership);
     }
 
@@ -202,7 +203,7 @@ class CommunityNotifications
             'organisation' => $membership->organisation?->name ?? '',
             'member_label' => (string) DirectoryFields::conf()->member_label,
             'validity' => $validity,
-            'membership_url' => Route::has('community.membership') ? route('community.membership', ['organisation' => $membership->organisation?->uid]) : '',
+            'membership_url' => Route::has('community.membership') ? PublicSite::route('community.membership', ['organisation' => $membership->organisation?->uid]) : '',
         ], $membership);
     }
 }

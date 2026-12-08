@@ -5,7 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- **The donation on the membership form stands out**: its section ("Support {organisation}") is marked `highlight`, drawn as a tinted panel with a heart (user-interface, the apps).
+- **The membership form marks *What you completed at this school* as required** (`required: true` on the `school_records` list, which the service already refused empty) and names each row *School record*, so the apps keep Send off until a row is added and the error isn't a surprise. The admin's school-records form still allows none.
+
 ### Added
+- **Setting `public_pages`** (on by default): off, Membership (apply, follow, pay, own details) and the directory go to the public site (foundation `public_site_url`) at the same path; applications, members and proofs stay. *Join* buttons and the links in emails point to the public site. Needs foundation 2.6.
 - **Join from the apps** (`/api/community/v1/me/membership/{organisation uid}`, Bearer token): `GET` where the person stands (`status`: none, member, under_review, to_pay, payment_checking, in_order, rejected), whether they may send the form (`may_apply`, `reason`), the website's application form (form schema) with its prefill, a paid membership's `price` and order, and the proofs asked as files (`file_fields`); `POST` applies (a paid membership: and its order to pay), or changes a paid one before going on to pay. The Membership page and the API share `Support\MembershipApplication` (prefill, checks, application and order).
 
 ### Changed

@@ -2,11 +2,14 @@
 
 namespace Iquesters\Community\Tests\Feature;
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Iquesters\Commerce\Models\Order;
 use Iquesters\Commerce\Models\Product;
 use Iquesters\Community\Enums\Module;
 use Iquesters\Community\Models\Membership;
+use Iquesters\Community\Services\Membership\MembershipService;
 use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Tests\TestCase;
 use Iquesters\Foundation\Support\ConfProvider;
@@ -59,6 +62,33 @@ class MembershipApiTest extends TestCase
         $this->getJson(self::API.$organisation->uid)->assertJsonPath('response_schema.data.status', 'under_review')
             ->assertJsonPath('response_schema.data.may_apply', false)
             ->assertJsonPath('response_schema.data.form', null);
+    }
+
+    public function test_an_app_sends_the_proof_file_with_the_form_as_multipart(): void
+    {
+        Storage::fake(MembershipService::PROOF_DISK);
+        $organisation = $this->makeOrganisation('TTV Alumni');
+        Sanctum::actingAs($this->makeUser('user'));
+
+        $this->getJson(self::API.$organisation->uid)->assertOk()
+            ->assertJsonPath('response_schema.data.file_fields', ['proof__proof_document']);
+
+        // As the app sends it: multipart, nested fields as school_records[0][level], true as 1.
+        $person = ['accept_terms' => '1'] + self::PERSON;
+        $this->post(self::API.$organisation->uid, $person + [
+            'proof__proof_document' => UploadedFile::fake()->create('id.pdf', 10, 'application/pdf'),
+        ], ['Accept' => 'application/json'])->assertOk()
+            ->assertJsonPath('response_schema.data.status', 'under_review');
+
+        $proof = Membership::query()->sole()->proofs()->where('field', 'proof_document')->sole();
+        Storage::disk(MembershipService::PROOF_DISK)->assertExists($proof->file_path);
+
+        // A file of a type not allowed: the error under that field.
+        Membership::query()->delete();
+        $this->post(self::API.$organisation->uid, $person + [
+            'proof__proof_document' => UploadedFile::fake()->create('notes.txt', 1, 'text/plain'),
+        ], ['Accept' => 'application/json'])->assertStatus(422)
+            ->assertJsonValidationErrors('proof__proof_document', 'response_schema.errors');
     }
 
     public function test_a_paid_membership_gives_an_order_to_pay_and_may_change_before_paying(): void

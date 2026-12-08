@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community;
 
+use Iquesters\Foundation\Support\PublicSite;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Event;
@@ -40,7 +41,7 @@ class CommunityServiceProvider extends BaseServiceProvider
         // The pay page's "Change membership" (payment's OrderChangeLinks): the form again, filled in.
         if (class_exists(\Iquesters\Payment\Support\OrderChangeLinks::class)) {
             \Iquesters\Payment\Support\OrderChangeLinks::register(\Iquesters\Community\Support\MembershipPurchase::REF_TYPE, fn ($order) => $order->organisation
-                ? route('community.membership', ['organisation' => $order->organisation->uid, 'change' => 1])
+                ? PublicSite::route('community.membership', ['organisation' => $order->organisation->uid, 'change' => 1])
                 : null, 'Change membership');
         }
 

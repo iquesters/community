@@ -103,6 +103,9 @@ class ApplicationForm
                 'id' => 'school_records',
                 'label' => 'Your years at this school',
                 'type' => 'repeater',
+                // At least one row (the service refuses none): forms keep Send off until one is added.
+                'required' => true,
+                'rowLabel' => 'School record',
                 'addLabel' => 'Add another',
                 'fields' => [
                     ['id' => 'level', 'label' => 'Completed', 'type' => 'select', 'required' => true, 'options' => [['value' => '', 'label' => 'Choose…'], ...SchoolLevels::options($organisation)]],

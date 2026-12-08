@@ -83,7 +83,8 @@ class SchoolForms
             'submitButtonLabel' => 'Save school records',
             'defaultFieldSize' => 12,
             'modes' => ['view' => ['allowDelete' => false], 'edit' => ['allowDelete' => false]],
-            'fields' => [array_merge($school, ['label' => 'What they completed at this school'])],
+            // An administrator may clear them all (no row required here).
+            'fields' => [array_merge($school, ['label' => 'What they completed at this school', 'required' => false])],
         ];
     }
 

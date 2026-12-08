@@ -44,6 +44,13 @@ class CommunityConf extends BaseConf
     protected int $import_max_rows;
 
     /** Whether people can apply for membership themselves (Apply page). */
+    /**
+     * The attendee pages served here: Membership (apply, follow, pay, own
+     * details) and the directory. Off: they go to the public site (foundation
+     * public_site_url) at the same path; applications and members stay.
+     */
+    protected bool $public_pages;
+
     protected bool $self_registration;
 
     /**
@@ -91,6 +98,7 @@ class CommunityConf extends BaseConf
         $default_values->directory_preset = 'alumni';
         $default_values->match_keys = 'email,phone,school+name';
         $default_values->import_max_rows = 5000;
+        $default_values->public_pages = true;
         $default_values->self_registration = true;
         $default_values->auto_approve_matches = true;
         $default_values->approve_paid_memberships = true;
@@ -119,6 +127,7 @@ class CommunityConf extends BaseConf
             'directory_preset' => 'in:alumni,club,association',
             'match_keys' => 'string|max:255',
             'import_max_rows' => 'integer|min:1|max:50000',
+            'public_pages' => 'boolean',
             'self_registration' => 'boolean',
             'auto_approve_matches' => 'boolean',
             'approve_paid_memberships' => 'boolean',
