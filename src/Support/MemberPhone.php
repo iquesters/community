@@ -74,22 +74,9 @@ class MemberPhone
         return MemberValue::phone($formatted ?? (str_starts_with($number, '+') ? $number : ($code ?: self::DEFAULT_CODE).$number));
     }
 
-    /** "+919800000001" / "+91 98000 00001" / "9800000001" → ["+91", "9800000001"], for prefilling the form. */
+    /** "+919800000001" / "+91 98000 00001" / "9800000001" → ["+91", "98000 00001"], for prefilling the form (as the other forms show it). */
     public static function split(?string $phone): array
     {
-        $phone = trim((string) $phone);
-        if ($phone === '' || ! str_starts_with($phone, '+')) {
-            return [self::DEFAULT_CODE, $phone];
-        }
-        $digits = '+'.preg_replace('/\D+/', '', $phone);
-        $codes = Phone::codes();
-        usort($codes, fn ($a, $b) => strlen($b) <=> strlen($a));
-        foreach ($codes as $code) {
-            if (str_starts_with($digits, $code)) {
-                return [$code, substr($digits, strlen($code))];
-            }
-        }
-
-        return [self::DEFAULT_CODE, $phone];
+        return Phone::split($phone, self::DEFAULT_CODE);
     }
 }

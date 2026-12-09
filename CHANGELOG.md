@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **"Class left after" shows only for *Left before finishing***: in each school record of the membership form the field has `showWhen: level = left` (the apps and the website hide it otherwise). It is not made required, because the admin form renderer ignores conditions inside lists. The service still refuses *Left before finishing* without a class. Run `php artisan community:seed` after deploying, so each organisation's copy of the form is rebuilt.
+- **The Join form shows the mobile the way the country writes it** (98000 00001), like Register, Donate and Settings: `MemberPhone::split()` uses foundation's `Phone::split()`. Only the prefill changes; numbers are still stored as +919800000001.
+
 ### Changed
 - **The donation on the membership form stands out**: its section ("Support {organisation}") is marked `highlight`, drawn as a tinted panel with a heart (user-interface, the apps).
 - **The membership form marks *What you completed at this school* as required** (`required: true` on the `school_records` list, which the service already refused empty) and names each row *School record*, so the apps keep Send off until a row is added and the error isn't a surprise. The admin's school-records form still allows none.

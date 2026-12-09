@@ -43,9 +43,9 @@ class MemberPhoneTest extends TestCase
         // A good one: kept with its code; the form shows it back split.
         $this->apply(['phone_code' => '+91', 'phone' => '98000 00001'])->assertOk();
         $this->assertSame('+919800000001', Membership::firstOrFail()->application_data['phone']);
-        $this->assertSame(['+91', '9800000001'], MemberPhone::split('+919800000001'));
-        $this->assertSame(['+971', '501234567'], MemberPhone::split('+971 50 123 4567'));
-        $this->assertSame(['+91', '9800000001'], MemberPhone::split('9800000001'));
+        $this->assertSame(['+91', '98000 00001'], MemberPhone::split('+919800000001'));
+        $this->assertSame(['+971', '50 123 4567'], MemberPhone::split('+971 50 123 4567'));
+        $this->assertSame(['+91', '98000 00001'], MemberPhone::split('9800000001'));
     }
 
     public function test_a_member_corrects_the_mobile_with_its_country_code(): void
@@ -61,7 +61,7 @@ class MemberPhoneTest extends TestCase
 
         // The details page: the code apart from the number.
         $this->get("/community/membership/details/{$membership->uid}")->assertOk()
-            ->assertViewHas('formData', fn ($d) => $d['phone_code'] === '+91' && $d['phone'] === '9800000001');
+            ->assertViewHas('formData', fn ($d) => $d['phone_code'] === '+91' && $d['phone'] === '98000 00001');
 
         $base = ['name' => 'Ann Roy', 'email' => 'ann@example.test', 'school_records' => [['level' => 'icse', 'year' => 2003]]];
         $this->putJson("/community/membership/details/{$membership->uid}", $base + ['phone_code' => '+971', 'phone' => '9800000001'])
