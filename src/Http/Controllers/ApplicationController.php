@@ -209,7 +209,7 @@ class ApplicationController extends Controller
     /** The organisation choice form posts here: Membership for that organisation. */
     public function chooseOrganisation(Request $request): JsonResponse
     {
-        $request->validate(['organisation_uid' => ['required', 'string', 'max:26']]);
+        $request->validate(['organisation_uid' => ['required', 'string', 'max:36']]);
         $organisation = $this->organisation($request->input('organisation_uid'));
         if (! $organisation) {
             return response()->json(['success' => false, 'message' => 'Choose an organisation.', 'errors' => ['organisation_uid' => ['Choose an organisation.']]], 422);

@@ -35,6 +35,9 @@ class CommunityServiceProvider extends BaseServiceProvider
     {
         parent::boot();
 
+        // Uids are UUIDv7 now (foundation Support\Uid): old links with their ULIDs still work.
+        \Iquesters\Foundation\Support\Uid::acceptLegacyFor('Iquesters\\Community\\Http\\Controllers');
+
         // Its messages (membership approved), when notifications is installed.
         \Iquesters\Community\Support\CommunityNotifications::register();
 

@@ -119,7 +119,7 @@ class CommunityConf extends BaseConf
     {
         return [
             'organisation_mode' => 'in:single,multiple',
-            'default_organisation_uid' => 'nullable|string|max:26',
+            'default_organisation_uid' => 'nullable|string|max:36',
             'default_organisation_name' => 'string|max:255',
             'member_label' => 'string|max:60',
             'record_label' => 'string|max:60',

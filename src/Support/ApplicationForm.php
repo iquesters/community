@@ -4,9 +4,9 @@ namespace Iquesters\Community\Support;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Iquesters\Community\Models\ApplicationProof;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * The membership application form, a form schema rendered by user-interface's
@@ -81,7 +81,7 @@ class ApplicationForm
         ];
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
-            'uid' => $existing->uid ?? (string) Str::ulid(),
+            'uid' => $existing->uid ?? Uid::make(),
             'name' => 'Member details: '.$organisation->name,
             'description' => 'A member edits their own details (community:seed rebuilds it)',
             'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -217,7 +217,7 @@ class ApplicationForm
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
 
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
-            'uid' => $existing->uid ?? (string) Str::ulid(),
+            'uid' => $existing->uid ?? Uid::make(),
             'name' => 'Membership application'.($organisation ? ': '.$organisation->name : ''),
             'description' => 'Built from the member directory, the school levels and the proof settings (community:seed rebuilds it)',
             'schema' => json_encode(self::schema($organisation), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),

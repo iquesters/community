@@ -43,7 +43,7 @@ class MemberImportApiController extends Controller
     {
         $request->validate([
             'file' => ['required', 'file', 'mimes:csv,txt', 'max:10240'],
-            'organisation_uid' => ['nullable', 'string', 'max:26'],
+            'organisation_uid' => ['nullable', 'string', 'max:36'],
         ]);
 
         try {

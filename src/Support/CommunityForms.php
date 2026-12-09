@@ -6,7 +6,7 @@ use Iquesters\Organisation\Models\Organisation;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Community's other form schemas (the application and decision forms have
@@ -233,7 +233,7 @@ class CommunityForms
 
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
-            'uid' => $existing->uid ?? (string) Str::ulid(),
+            'uid' => $existing->uid ?? Uid::make(),
             'name' => $name,
             'description' => "Community module form ({$slug}); community:seed rebuilds it",
             'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),

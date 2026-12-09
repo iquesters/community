@@ -4,7 +4,7 @@ namespace Iquesters\Community\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Proof sent with an application: an identifier (e.g. a registration number)
@@ -38,7 +38,7 @@ class ApplicationProof extends Model
     protected static function booted(): void
     {
         static::creating(function (self $proof) {
-            $proof->uid ??= (string) Str::ulid();
+            $proof->uid ??= Uid::make();
         });
     }
 

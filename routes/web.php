@@ -9,8 +9,9 @@ use Iquesters\Community\Http\Controllers\MemberImportController;
 use Iquesters\Community\Http\Controllers\MemberRecordController;
 use Iquesters\Community\Http\Controllers\MembershipPaymentController;
 use Iquesters\Community\Http\Controllers\SchoolRecordController;
+use Iquesters\Foundation\Support\Uid;
 
-$ulid = '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}';
+$ulid = Uid::PATTERN;
 
 Route::middleware('web')->group(function () use ($ulid) {
     // Any signed-in user: apply for membership and follow the application.

@@ -4,7 +4,7 @@ namespace Iquesters\Community\Support;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * The approval form on an application (a form schema): the matching record to
@@ -65,7 +65,7 @@ class DecisionForm
         $existing = DB::table('form_schemas')->where('slug', self::SLUG)->first(['uid', 'created_at']);
 
         DB::table('form_schemas')->updateOrInsert(['slug' => self::SLUG], [
-            'uid' => $existing->uid ?? (string) Str::ulid(),
+            'uid' => $existing->uid ?? Uid::make(),
             'name' => 'Application decision',
             'description' => 'Approve, hold or reject a membership application (community:seed rebuilds it)',
             'schema' => json_encode(self::schema(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),

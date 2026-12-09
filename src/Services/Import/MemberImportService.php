@@ -5,13 +5,13 @@ namespace Iquesters\Community\Services\Import;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\MemberMatcher;
 use Iquesters\Community\Support\MemberValue;
 use Iquesters\Community\Support\SchoolLevels;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Bulk upload of member records from a CSV file, in two steps:
@@ -136,7 +136,7 @@ class MemberImportService
         }
 
         $preview = [
-            'token' => (string) Str::ulid(),
+            'token' => Uid::make(),
             'organisation' => $organisation ? ['id' => $organisation->id, 'uid' => $organisation->uid, 'name' => $organisation->name] : null,
             'columns' => [
                 ...collect($fields)->whereIn('id', array_values($columns))

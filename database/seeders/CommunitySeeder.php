@@ -3,7 +3,6 @@
 namespace Iquesters\Community\Database\Seeders;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\ApplicationTable;
 use Iquesters\Community\Support\CommunityForms;
@@ -17,6 +16,7 @@ use Iquesters\Foundation\Database\Seeders\BaseSeeder;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Organisation\Models\Organisation;
 use Spatie\Permission\Models\Role;
+use Iquesters\Foundation\Support\Uid;
 
 class CommunitySeeder extends BaseSeeder
 {
@@ -313,7 +313,7 @@ class CommunitySeeder extends BaseSeeder
 
         $name = trim((string) DirectoryFields::conf()->default_organisation_name) ?: 'iq-test-org';
         Organisation::create([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'name' => $name,
             'description' => "Default organisation of {$name} (created by community:seed)",
             'status' => 'active',
@@ -342,7 +342,7 @@ class CommunitySeeder extends BaseSeeder
         $preset = (string) DirectoryFields::conf()->directory_preset;
 
         DB::table('form_schemas')->insert([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'slug' => $slug,
             'name' => 'Member record',
             'description' => "Member directory fields ({$preset} preset)",
