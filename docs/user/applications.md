@@ -23,3 +23,16 @@ Open one to see what the person sent, their proof, and **matching records**: peo
 - **Reject:** write the reason in the note; they see it.
 
 The history at the bottom shows every change, who made it, and the note.
+
+## The membership form (for administrators)
+
+**Community → Membership form** sets what people answer when they join, on the website and in the app.
+
+The kind of community is also asked when someone starts hosting a community (**Start hosting** → *A community*), and its admins can change it on the organisation's **Edit profile**. All three places change the same setting.
+
+1. **Choose the kind of community**: school alumni, college alumni, club, sports or fitness group, residents' association, professional body, NGO, religious or cultural group, hobby group, workplace, students' club, parents' association, or something else. Its usual questions are added (a sports group asks for an emergency contact and T-shirt size; a residents' association for the flat number). *What each kind asks* lists them.
+2. **Change the questions**: open one to change its wording, its choices, whether people must answer it, or its order (lower comes first). **Hide** a question to stop asking it; the answers people gave stay.
+3. **Add your own**: *Add a question*, then the question and the kind of answer (short or long text, number, date, email, phone, link, a list to choose one from, buttons, several tick boxes, or one yes/no tick box). For a list, give the choices one per line.
+4. **Remove** a question only if nobody answered it; otherwise hide it.
+
+Everyone always gives their name, email and mobile. Only a school alumni association also asks what people completed at the school (Community → School levels) and the school proof. Changing the kind later adds the new kind's questions; the old kind's questions nobody answered go, and answered ones are hidden with their answers. Each application and member record shows the answers under **Answers**. Until you choose a kind, the form asks the app's standard questions, as before.

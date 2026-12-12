@@ -7,6 +7,7 @@ use Iquesters\Community\Http\Controllers\ApplicationProofController;
 use Iquesters\Community\Http\Controllers\MemberDetailsController;
 use Iquesters\Community\Http\Controllers\MemberImportController;
 use Iquesters\Community\Http\Controllers\MemberRecordController;
+use Iquesters\Community\Http\Controllers\MembershipFormController;
 use Iquesters\Community\Http\Controllers\MembershipPaymentController;
 use Iquesters\Community\Http\Controllers\SchoolRecordController;
 use Iquesters\Foundation\Support\Uid;
@@ -71,6 +72,22 @@ Route::middleware('web')->group(function () use ($ulid) {
         Route::get('/school-levels', [SchoolRecordController::class, 'levelsIndex'])->name('community.school-levels.index');
         Route::get('/school-levels/{uid}', [SchoolRecordController::class, 'levelsEdit'])->where('uid', $ulid)->name('community.school-levels.edit');
         Route::put('/school-levels/{uid}', [SchoolRecordController::class, 'levelsUpdate'])->where('uid', $ulid)->name('community.school-levels.update');
+
+        // Membership form: the organisation's kind of community and its own questions
+        // (form community-category, generic table community-fields, forms community-field-add / community-field).
+        Route::prefix('membership-form')->name('community.membership-form.')->controller(MembershipFormController::class)->group(function () use ($ulid) {
+            Route::get('/', 'index')->name('index');
+            Route::get('/{uid}', 'edit')->where('uid', $ulid)->name('edit');
+            Route::put('/{uid}/category', 'category')->where('uid', $ulid)->name('category');
+            Route::get('/{uid}/fields', 'fields')->where('uid', $ulid)->name('fields');
+            Route::get('/{uid}/fields/{field}', 'field')->where(['uid' => $ulid, 'field' => $ulid])->name('field');
+            Route::post('/{uid}/fields', 'store')->where('uid', $ulid)->name('store');
+        });
+        Route::put('/fields/{uid}', [MembershipFormController::class, 'update'])->where('uid', $ulid)->name('community.fields.update');
+        Route::delete('/fields/{uid}', [MembershipFormController::class, 'destroy'])->where('uid', $ulid)->name('community.fields.delete');
+        // Record sections: the answers to the organisation's own questions.
+        Route::get('/applications/{uid}/answers', [MembershipFormController::class, 'applicationAnswers'])->where('uid', $ulid)->name('community.applications.answers');
+        Route::get('/members/{uid}/answers', [MembershipFormController::class, 'memberAnswers'])->where('uid', $ulid)->name('community.members.answers');
 
         Route::prefix('applications')->name('community.applications.')->group(function () use ($ulid) {
             Route::get('/', [ApplicationAdminController::class, 'index'])->name('index');

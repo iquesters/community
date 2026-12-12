@@ -106,7 +106,7 @@ class MembershipApiController extends Controller
             return ApiResponse::validationError([], 'Joining is by invitation: please contact the organisers.');
         }
         $proofs = [];
-        foreach (ProofFields::all() as $proof) {
+        foreach (ProofFields::all($organisation) as $proof) {
             $key = ApplicationForm::PROOF_PREFIX.$proof['id'];
             $proofs[$proof['id']] = $request->file($key) ?? $request->input($key);
         }

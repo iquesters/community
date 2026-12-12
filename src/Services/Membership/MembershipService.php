@@ -193,15 +193,14 @@ class MembershipService
         // What they completed at the school (required), reported with the other fields.
         [$schoolRecords, $schoolErrors] = SchoolLevels::validate($organisation, (array) ($data['school_records'] ?? []));
 
-        $fields = DirectoryFields::all();
+        $fields = DirectoryFields::all($organisation);
         $input = [];
         foreach ($fields as $field) {
-            $value = $data[$field['id']] ?? null;
-            $input[$field['id']] = is_scalar($value) ? MemberValue::forField($field['id'], (string) $value) : null;
+            $input[$field['id']] = DirectoryFields::value($field, $data[$field['id']] ?? null);
         }
 
         $rules = [];
-        $attributes = ProofFields::attributes();
+        $attributes = ProofFields::attributes($organisation);
         foreach ($fields as $field) {
             $rules[$field['id']] = DirectoryFields::rulesFor($field);
             $attributes[$field['id']] = $field['label'];
@@ -214,7 +213,7 @@ class MembershipService
             $attributes[MemberPhone::CODE_FIELD] = 'Country code';
         }
 
-        $validator = Validator::make($input + ['proof' => $proofs], $rules + ProofFields::rules(), [], $attributes);
+        $validator = Validator::make($input + ['proof' => $proofs], $rules + ProofFields::rules($organisation), [], $attributes);
         $validator->after(function ($validator) use ($schoolErrors) {
             foreach ($schoolErrors as $key => $message) {
                 $validator->errors()->add($key, $message);
@@ -365,7 +364,7 @@ class MembershipService
 
     private function storeProofs(Membership $membership, array $proofs): void
     {
-        foreach (ProofFields::all() as $field) {
+        foreach (ProofFields::all($membership->organisation) as $field) {
             $value = $proofs[$field['id']] ?? null;
 
             if ($field['kind'] === ApplicationProof::KIND_FILE) {
@@ -438,7 +437,7 @@ class MembershipService
             'updated_by' => $adminId,
         ]);
 
-        foreach (DirectoryFields::all() as $field) {
+        foreach (DirectoryFields::all($membership->organisation) as $field) {
             $value = $data[$field['id']] ?? null;
             if ($field['meta'] && $value !== null && $value !== '') {
                 $record->setMetaValue($field['id'], (string) $value, $adminId);

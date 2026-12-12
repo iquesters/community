@@ -122,10 +122,12 @@ class ApplicationForm
         $fields = [
             // Which organisation (prefilled by the page; multiple-organisation mode).
             ['id' => 'organisation_uid', 'type' => 'hidden'],
-            ['id' => 'details', 'type' => 'section', 'label' => 'Your details', 'description' => 'As the school would have them, so we can find your record.'],
+            // The line under it follows the kind of community ("As the school would have them…").
+            array_filter(['id' => 'details', 'type' => 'section', 'label' => 'Your details', 'description' => CommunityCategories::detailsText($organisation)]),
         ];
 
-        foreach (DirectoryFields::all() as $field) {
+        // The organisation's own questions when it chose its kind of community, else the directory's.
+        foreach (DirectoryFields::all($organisation) as $field) {
             $definition = $field['field'];
             $definition['id'] = $field['id'];
             $definition['meta'] = $field['meta'];
@@ -137,13 +139,16 @@ class ApplicationForm
             $fields[] = $definition;
         }
 
-        array_push($fields, ...self::schoolFields($organisation));
-
-        if (ProofFields::all() !== []) {
-            $fields[] = ['id' => 'proof', 'type' => 'section', 'label' => 'Proof', 'description' => 'Helps when the school\'s records don\'t have you. Only administrators see it.'];
+        // What they completed at the school: only a school's alumni (or no kind chosen, as before).
+        if (CommunityCategories::hasSchoolRecords($organisation)) {
+            array_push($fields, ...self::schoolFields($organisation));
         }
 
-        foreach (ProofFields::all() as $proof) {
+        if (ProofFields::all($organisation) !== []) {
+            $fields[] = ['id' => 'proof', 'type' => 'section', 'label' => 'Proof', 'description' => CommunityCategories::proofText($organisation)];
+        }
+
+        foreach (ProofFields::all($organisation) as $proof) {
             $isFile = $proof['kind'] === ApplicationProof::KIND_FILE;
             $fields[] = array_filter([
                 'id' => self::PROOF_PREFIX.$proof['id'],

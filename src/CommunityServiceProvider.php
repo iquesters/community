@@ -51,6 +51,9 @@ class CommunityServiceProvider extends BaseServiceProvider
                 : null, 'Change membership');
         }
 
+        // The organisation's own forms (Start hosting, profile) ask what kind of community it is.
+        \Iquesters\Community\Support\CommunityCategories::registerQuestion();
+
         // The organisation's public page (/o/{uid}): Join as member, or where they stand.
         if (class_exists(\Iquesters\Organisation\Support\PublicPage::class)) {
             app(\Iquesters\Organisation\Support\PublicPage::class)->action('membership',

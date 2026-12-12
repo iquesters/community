@@ -8,12 +8,18 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Iquesters\Community\Config\CommunityConf;
 use Iquesters\Community\Enums\Module;
+use Iquesters\Community\Models\CommunityField;
 use Iquesters\Foundation\Support\ConfProvider;
+use Iquesters\Organisation\Models\Organisation;
 
 /**
  * The directory's fields, read from the directory form schema (conf
  * `directory_form`). One definition drives the record form, the bulk upload
  * columns, validation and matching.
+ *
+ * An organisation that chose its kind of community (CommunityCategories) asks
+ * its own questions instead: name, email and mobile, then its community_fields
+ * (all(organisation)). Without one, the app's directory form, as before.
  */
 class DirectoryFields
 {
@@ -40,8 +46,12 @@ class DirectoryFields
     /**
      * @return array<int, array{id: string, label: string, type: string, required: bool, meta: bool, options: array, field: array}>
      */
-    public static function all(): array
+    public static function all(?Organisation $organisation = null): array
     {
+        if ($organisation && CommunityCategories::of($organisation)) {
+            return self::ownFields($organisation);
+        }
+
         $fields = self::formFields() ?? DirectoryPresets::fields((string) self::conf()->directory_preset);
 
         $result = [];
@@ -77,9 +87,82 @@ class DirectoryFields
         return $result;
     }
 
-    public static function find(string $id): ?array
+    public static function find(string $id, ?Organisation $organisation = null): ?array
     {
-        return collect(self::all())->firstWhere('id', $id);
+        return collect(self::all($organisation))->firstWhere('id', $id);
+    }
+
+    /**
+     * An organisation's own questions: the core fields (as the directory form has them),
+     * then its active community_fields in order.
+     */
+    private static function ownFields(Organisation $organisation): array
+    {
+        $core = collect(self::all())->whereIn('id', self::CORE)->keyBy('id');
+        $result = [];
+        foreach (self::CORE as $id) {
+            $result[] = $core->get($id) ?? [
+                'id' => $id, 'label' => ['name' => 'Full name', 'email' => 'Email', 'phone' => 'Mobile'][$id], 'type' => ['name' => 'text', 'email' => 'email', 'phone' => 'tel'][$id],
+                'required' => $id === 'name', 'meta' => false, 'options' => [],
+                'field' => collect(DirectoryPresets::coreFields())->firstWhere('id', $id),
+            ];
+        }
+
+        $fields = CommunityField::query()->where('organisation_id', $organisation->id)->active()->orderBy('sort')->orderBy('id')->get();
+        foreach ($fields as $field) {
+            $result[] = [
+                'id' => $field->key,
+                'label' => $field->label,
+                'type' => $field->type,
+                'required' => $field->required,
+                'meta' => true,
+                'options' => $field->hasOptions() ? $field->choices() : [],
+                'field' => self::definition($field),
+            ];
+        }
+
+        return $result;
+    }
+
+    /** A question as the form engine draws it. */
+    public static function definition(CommunityField $field): array
+    {
+        $choices = array_map(fn ($value, $label) => ['value' => (string) $value, 'label' => $label], array_keys($field->choiceLabels()), $field->choiceLabels());
+        $definition = match ($field->type) {
+            'textarea' => ['type' => 'textarea', 'maxLength' => 2000],
+            'number' => ['type' => 'number'],
+            'date' => ['type' => 'date'],
+            'email', 'tel', 'url' => ['type' => $field->type, 'maxLength' => 255],
+            'select' => ['type' => 'select', 'options' => [['value' => '', 'label' => 'Choose…'], ...$choices]],
+            'radio' => ['type' => 'radio', 'options' => $choices],
+            // Several ticks: a checkbox with options (its value is the list ticked).
+            'checkboxes' => ['type' => 'checkbox', 'options' => $choices],
+            'yesno' => ['type' => 'checkbox'],
+            default => ['type' => 'text', 'maxLength' => 255],
+        };
+
+        return ['id' => $field->key, 'label' => $field->label] + $definition + array_filter([
+            'required' => $field->required ?: null,
+            'helperText' => $field->help_text,
+        ]);
+    }
+
+    /**
+     * A submitted answer as it is saved (a string, or null): several ticks joined
+     * ("Weekdays, Weekends"), a ticked yes/no as "Yes"; other values as before.
+     */
+    public static function value(array $field, mixed $value): ?string
+    {
+        if (($field['type'] ?? null) === 'checkboxes') {
+            $ticked = array_values(array_filter(array_map(fn ($v) => is_scalar($v) ? trim((string) $v) : '', (array) $value), fn ($v) => $v !== ''));
+
+            return $ticked === [] ? null : implode(', ', $ticked);
+        }
+        if (($field['type'] ?? null) === 'yesno') {
+            return filter_var($value, FILTER_VALIDATE_BOOLEAN) || $value === 'Yes' ? 'Yes' : null;
+        }
+
+        return is_scalar($value) ? MemberValue::forField($field['id'], (string) $value) : null;
     }
 
     /** Validation rules for one directory field (bulk upload rows and applications). */
@@ -98,11 +181,27 @@ class DirectoryFields
             case 'date':
                 $rules[] = 'date';
                 break;
+            case 'url':
+                $rules[] = 'url';
+                break;
             case 'select':
             case 'radio':
                 if ($field['options'] !== []) {
                     $rules[] = Rule::in($field['options']);
                 }
+                break;
+            case 'checkboxes':
+                // Saved joined ("Weekdays, Weekends"): each one ticked must be one of the choices.
+                $choices = $field['options'];
+                $rules[] = function (string $attribute, mixed $value, \Closure $fail) use ($choices) {
+                    foreach (array_map('trim', explode(',', (string) $value)) as $one) {
+                        if ($one !== '' && ! in_array($one, $choices, true)) {
+                            $fail("Choose from the list for :attribute.");
+
+                            return;
+                        }
+                    }
+                };
                 break;
         }
 

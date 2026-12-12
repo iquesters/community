@@ -66,7 +66,7 @@ class MembershipApplication
     public function submit(Authenticatable $user, Organisation $organisation, array $input, array $proofs): array
     {
         $data = [];
-        foreach (DirectoryFields::all() as $field) {
+        foreach (DirectoryFields::all($organisation) as $field) {
             $data[$field['id']] = data_get($input, "meta.{$field['id']}", $input[$field['id']] ?? null);
         }
         $data['school_records'] = (array) ($input['school_records'] ?? []);
@@ -76,7 +76,7 @@ class MembershipApplication
         // On this form: email and mobile must be given (to reach the member), and the terms agreed to.
         // The service checks the rest (formats, school records, proof).
         $errors = collect(MemberPhone::REQUIRED_FIELDS)
-            ->filter(fn ($id) => DirectoryFields::find($id) && trim((string) ($data[$id] ?? '')) === '')
+            ->filter(fn ($id) => DirectoryFields::find($id, $organisation) && trim((string) ($data[$id] ?? '')) === '')
             ->mapWithKeys(fn ($id) => [$id => [($id === 'email' ? 'Email' : 'Mobile').' is required.']])
             ->all();
         if (! filter_var($input['accept_terms'] ?? false, FILTER_VALIDATE_BOOLEAN)) {

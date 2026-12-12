@@ -327,9 +327,9 @@ class MembershipApplicationTest extends TestCase
         $table = DB::table('table_schemas')->where('slug', 'community-application-table')->first();
         $schema = json_decode($table->schema, true);
         $this->assertSame('/community/applications/data', $schema['data_url']);
-        // Sections: the application (view), the proof files, the decision (while open), the history.
+        // Sections: the application (view), the proof files, the answers to the organisation's own questions, the decision (while open), the history.
         $this->assertSame(['community-membership-application', 'community-application-decision'], array_column($schema['record'], 'form'));
-        $this->assertCount(4, $schema['record']);
+        $this->assertCount(5, $schema['record']);
 
         $tabs = NavigationItem::where('key', 'like', 'community.applications.%')->orderBy('sort')->get();
         $this->assertSame(['Waiting', 'On hold', 'Approved', 'Rejected', 'All'], $tabs->pluck('label')->all());

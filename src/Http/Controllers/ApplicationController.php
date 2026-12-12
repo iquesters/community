@@ -62,7 +62,7 @@ class ApplicationController extends Controller
                 // What they completed at the school: ICSE 2003 · ISC 2005 (Science).
                 'school' => SchoolLevels::describe($organisation, $membership->memberRecord?->schoolRecords ?? []),
                 'memberLabel' => DirectoryFields::conf()->member_label,
-                'fields' => collect(DirectoryFields::all())->reject(fn ($f) => $f['id'] === 'name')->values()->all(),
+                'fields' => collect(DirectoryFields::all($organisation))->reject(fn ($f) => $f['id'] === 'name')->values()->all(),
             ]);
         }
 
@@ -112,7 +112,7 @@ class ApplicationController extends Controller
         }
 
         $proofs = [];
-        foreach (ProofFields::all() as $proof) {
+        foreach (ProofFields::all($organisation) as $proof) {
             $key = ApplicationForm::PROOF_PREFIX.$proof['id'];
             $proofs[$proof['id']] = $request->file($key) ?? $request->input($key);
         }
