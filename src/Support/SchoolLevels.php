@@ -104,6 +104,10 @@ class SchoolLevels
      */
     public static function validate(?Organisation $organisation, array $rows, bool $required = true): array
     {
+        // A community that isn't a school's alumni doesn't ask (its own kind of community).
+        if (! CommunityCategories::hasSchoolRecords($organisation)) {
+            return [[], []];
+        }
         $levels = collect(self::for($organisation))->keyBy('key');
         $clean = [];
         $errors = [];

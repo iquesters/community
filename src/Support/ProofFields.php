@@ -4,15 +4,24 @@ namespace Iquesters\Community\Support;
 
 use Illuminate\Support\Str;
 use Iquesters\Community\Models\ApplicationProof;
+use Iquesters\Organisation\Models\Organisation;
 
-/** The proof fields asked for when applying (conf `proof_fields`), cleaned up. */
+/**
+ * The proof fields asked for when applying (conf `proof_fields`), cleaned up.
+ * They are the app's (by default a school's: registration number, leaving
+ * certificate), so an organisation of another kind of community (Membership
+ * form) isn't asked them: it adds its own questions instead.
+ */
 class ProofFields
 {
     /**
      * @return array<int, array{id: string, label: string, kind: string, required: bool, types: string[], max_kb: int}>
      */
-    public static function all(): array
+    public static function all(?Organisation $organisation = null): array
     {
+        if ($organisation && ! CommunityCategories::hasSchoolRecords($organisation)) {
+            return [];
+        }
         $result = [];
         foreach ((array) DirectoryFields::conf()->proof_fields as $field) {
             $id = is_array($field) ? Str::snake((string) ($field['id'] ?? '')) : '';
@@ -37,10 +46,10 @@ class ProofFields
     }
 
     /** Validation rules, keyed proof.{id}. */
-    public static function rules(): array
+    public static function rules(?Organisation $organisation = null): array
     {
         $rules = [];
-        foreach (self::all() as $field) {
+        foreach (self::all($organisation) as $field) {
             $rules["proof.{$field['id']}"] = $field['kind'] === ApplicationProof::KIND_FILE
                 ? [$field['required'] ? 'required' : 'nullable', 'file', 'mimes:'.implode(',', $field['types']), 'max:'.$field['max_kb']]
                 : [$field['required'] ? 'required' : 'nullable', 'string', 'max:255'];
@@ -49,8 +58,8 @@ class ProofFields
         return $rules;
     }
 
-    public static function attributes(): array
+    public static function attributes(?Organisation $organisation = null): array
     {
-        return collect(self::all())->mapWithKeys(fn ($f) => ["proof.{$f['id']}" => $f['label']])->all();
+        return collect(self::all($organisation))->mapWithKeys(fn ($f) => ["proof.{$f['id']}" => $f['label']])->all();
     }
 }

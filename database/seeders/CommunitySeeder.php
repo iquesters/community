@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\ApplicationTable;
 use Iquesters\Community\Support\CommunityForms;
+use Iquesters\Community\Support\FieldForms;
 use Iquesters\Community\Support\DecisionForm;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\DirectoryPresets;
@@ -97,6 +98,14 @@ class CommunitySeeder extends BaseSeeder
                 'permission' => self::MANAGE_PERMISSION,
             ],
             [
+                // The organisation's kind of community and its own questions.
+                'key' => 'membership-form',
+                'icon' => 'fas fa-list-check',
+                'label' => 'Membership form',
+                'route' => 'community.membership-form.index',
+                'permission' => self::MANAGE_PERMISSION,
+            ],
+            [
                 'icon' => 'fas fa-file-import',
                 'label' => 'Bulk upload',
                 'route' => 'community.members.import.index',
@@ -121,6 +130,8 @@ class CommunitySeeder extends BaseSeeder
     public const MEMBER_RECORD_SECTIONS = [
         ['form' => 'community-member-record', 'mode' => 'view', 'title' => 'Details'],
         ['html' => '/community/members/{uid}/school', 'title' => 'At school'],
+        // The organisation's own questions (Membership form), when it chose its kind of community.
+        ['html' => '/community/members/{uid}/answers', 'title' => 'Answers', 'when' => ['own_questions' => '1']],
     ];
 
     /** Who sees the Community module at all (organisation admins use the "admin" role). */
@@ -224,6 +235,12 @@ class CommunitySeeder extends BaseSeeder
         ApplicationForm::sync();
         CommunityForms::syncAll();
         SchoolForms::syncAll();
+        // Membership form: the kind of community, its questions' forms and table.
+        FieldForms::syncAll();
+        // The organisation's forms (Start hosting, profile, organisation) ask the kind too.
+        if (class_exists(\Iquesters\Organisation\Support\OrganisationQuestions::class)) {
+            \Iquesters\Organisation\Support\OrganisationQuestions::syncForms();
+        }
         $this->syncMemberTableSections();
         DecisionForm::sync();
         $this->relaxDefaultedColumns();

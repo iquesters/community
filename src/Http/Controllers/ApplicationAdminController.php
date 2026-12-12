@@ -15,6 +15,7 @@ use Iquesters\Community\Services\Membership\MembershipService;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\ApplicationTable;
 use Iquesters\Community\Support\CommunityAccess;
+use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\SchoolLevels;
 use Iquesters\Foundation\System\Http\ApiResponse;
@@ -236,6 +237,8 @@ class ApplicationAdminController extends Controller
             'school' => $school = SchoolLevels::describe($membership->organisation, (array) ($data['school_records'] ?? [])),
             'batch' => $school,
             'organisation' => $membership->organisation?->name,
+            // Its organisation asks its own questions: the record shows an Answers section.
+            'own_questions' => CommunityCategories::of($membership->organisation) ? '1' : '0',
             'status' => $membership->status,
             // A paid membership not paid yet: its payment, not a decision, comes next.
             'status_label' => ($order = self::unpaidOrder($membership))

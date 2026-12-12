@@ -21,6 +21,17 @@ Model names follow Laravel: singular class, plural table.
 
 The seeder creates the form once from `directory_preset` (`DirectoryPresets`), then leaves it to the admins. After changing the form's fields, run `php artisan community:seed`: it writes the meta fields onto the `member_records` entity (`DirectoryFields::syncEntity()`), which the entity API needs to save them.
 
+### An organisation's own questions (Membership form)
+
+An organisation that chose its kind of community (`CommunityCategories::of($organisation)`, organisation meta `community_category`) asks its own questions instead: `DirectoryFields::all($organisation)` returns `name`, `email`, `phone`, then its active `community_fields` rows in `sort` order (`key` is the meta key; `type` one of `CommunityField::TYPES`). Without a kind, `all($organisation)` is the same as `all()`.
+
+- The organisation module's forms ask it too: `CommunityCategories::registerQuestion()` (community's service provider) adds it to `OrganisationQuestions` — required on Start hosting for a community, on the profile and the super-admins' organisation form. Its save calls `apply()` only when the kind changes.
+- `CommunityCategories::all()` lists the kinds and the questions each starts with; `apply($organisation, $key)` adds them (answered questions of the previous kind are hidden, unanswered ones deleted, admins' own kept) and rebuilds the organisation's forms.
+- `DirectoryFields::definition($field)` draws a question for the form engine: `checkboxes` is a `checkbox` with `options` (its value a list), `yesno` a single `checkbox`.
+- `DirectoryFields::value($field, $value)` is what is saved: several ticks joined with ", ", a ticked yes/no as "Yes". `MemberDetailsController::formValues()` turns them back for the form.
+- `CommunityCategories::hasSchoolRecords()`: school records (and the app's proof questions, `ProofFields::all($organisation)`) only for a school alumni association, or an organisation without a kind.
+- Callers with an organisation pass it: the application (`ApplicationForm::schema`, `MembershipApplication::submit`, `MembershipService`), the member's details, the member home, the event registration's membership details (`EventMembershipDetails::fields()` is empty for other kinds). Bulk upload, matching and the directory form still use the app's directory fields.
+
 ## Matching
 
 `MemberMatcher::find($organisationId, $data)` returns existing records that match any key of `match_keys`, with the keys each matched on. Values are compared case-insensitively; emails lower-case and phones as digits (`MemberValue`).

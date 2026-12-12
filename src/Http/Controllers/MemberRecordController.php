@@ -186,6 +186,8 @@ class MemberRecordController extends Controller
             'source' => $record->source,
             'school' => SchoolLevels::describe($record->organisation, $record->schoolRecords),
             'has_login' => $record->user_id ? 'Yes' : 'No',
+            // Its organisation asks its own questions: the record shows an Answers section.
+            'own_questions' => \Iquesters\Community\Support\CommunityCategories::of($record->organisation) ? '1' : '0',
             'created_at' => (\Iquesters\Foundation\Support\LocalTime::show($record->created_at, 'datetime') ?: null),
         ] + $record->metaValues();
     }

@@ -26,6 +26,8 @@ class ApplicationTable
             'record' => [
                 ['form' => ApplicationForm::SLUG, 'mode' => 'view', 'title' => 'Application'],
                 ['html' => '/community/applications/{uid}/proofs'],
+                // The organisation's own questions (Membership form), when it chose its kind of community.
+                ['html' => '/community/applications/{uid}/answers', 'title' => 'Answers', 'when' => ['own_questions' => '1']],
                 ['form' => DecisionForm::SLUG, 'mode' => 'edit', 'title' => 'Decision', 'when' => ['status' => ['applied', 'on_hold']]],
                 ['html' => '/community/applications/{uid}/history', 'title' => 'History'],
             ],

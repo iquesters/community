@@ -44,6 +44,8 @@ class MemberDetailsController extends Controller
                 ['name' => $record->name, 'email' => $record->email]
                     + array_combine([MemberPhone::CODE_FIELD, 'phone'], MemberPhone::split($record->phone)),
                 $record->metaValues(),
+                // Its own questions' answers as the form holds them (several ticks: a list; yes/no: ticked).
+                self::formValues($membership->organisation, $record->metaValues()),
                 ['school_records' => SchoolLevels::rows($record->schoolRecords)],
                 // The proof identifiers they gave (e.g. registration number).
                 $membership->proofs()->where('kind', ApplicationProof::KIND_IDENTIFIER)->get()
@@ -58,13 +60,13 @@ class MemberDetailsController extends Controller
         $membership = $this->membership($request, $uid);
         $record = $this->record($membership);
 
-        $fields = DirectoryFields::all();
+        $fields = DirectoryFields::all($membership->organisation);
         $input = [];
         $rules = [];
         $attributes = [];
         foreach ($fields as $field) {
             $value = $request->input("meta.{$field['id']}", $request->input($field['id']));
-            $input[$field['id']] = is_scalar($value) ? MemberValue::forField($field['id'], (string) $value) : null;
+            $input[$field['id']] = DirectoryFields::value($field, $value);
             $rules[$field['id']] = MemberPhone::requireOnForms($field['id'], DirectoryFields::rulesFor($field));
             $attributes[$field['id']] = $field['label'];
         }
@@ -73,11 +75,11 @@ class MemberDetailsController extends Controller
         // Proof, as in the application: a file already sent isn't asked for again.
         $proofs = [];
         $haveFiles = $membership->proofs()->where('kind', ApplicationProof::KIND_FILE)->pluck('field')->all();
-        foreach (ProofFields::all() as $proof) {
+        foreach (ProofFields::all($membership->organisation) as $proof) {
             $key = ApplicationForm::PROOF_PREFIX.$proof['id'];
             $proofs[$proof['id']] = $request->file($key) ?? $request->input($key);
         }
-        $proofRules = collect(ProofFields::rules())->map(function ($r, $key) use ($haveFiles) {
+        $proofRules = collect(ProofFields::rules($membership->organisation))->map(function ($r, $key) use ($haveFiles) {
             return in_array(substr($key, 6), $haveFiles, true) ? array_map(fn ($x) => $x === 'required' ? 'nullable' : $x, $r) : $r;
         })->all();
 
@@ -88,7 +90,7 @@ class MemberDetailsController extends Controller
             $attributes[MemberPhone::CODE_FIELD] = 'Country code';
         }
 
-        $validator = Validator::make($input + ['proof' => $proofs], $rules + $proofRules, [], $attributes + ProofFields::attributes());
+        $validator = Validator::make($input + ['proof' => $proofs], $rules + $proofRules, [], $attributes + ProofFields::attributes($membership->organisation));
         $validator->after(function ($validator) use ($schoolErrors) {
             foreach ($schoolErrors as $key => $message) {
                 $validator->errors()->add($key, $message);
@@ -128,9 +130,12 @@ class MemberDetailsController extends Controller
                 }
             }
 
-            MemberSchoolRecord::query()->where('member_record_id', $record->id)
-                ->whereNotIn('level', array_column($schoolRows, 'level') ?: ['-'])->delete();
-            SchoolLevels::attach($record, $schoolRows, $userId);
+            // Only where the form asks for them (a school's alumni): otherwise they stay as they are.
+            if (\Iquesters\Community\Support\CommunityCategories::hasSchoolRecords($membership->organisation)) {
+                MemberSchoolRecord::query()->where('member_record_id', $record->id)
+                    ->whereNotIn('level', array_column($schoolRows, 'level') ?: ['-'])->delete();
+                SchoolLevels::attach($record, $schoolRows, $userId);
+            }
 
             MembershipStatusHistory::create([
                 'membership_id' => $membership->id,
@@ -150,6 +155,27 @@ class MemberDetailsController extends Controller
     }
 
     /** The user's own approved membership. */
+    /**
+     * Saved answers as the form holds them: several ticks ("Weekdays, Weekends") as a
+     * list, a yes/no as ticked. Only the organisation's own questions need it.
+     *
+     * @param  array<string, ?string>  $saved
+     */
+    public static function formValues(?\Iquesters\Organisation\Models\Organisation $organisation, array $saved): array
+    {
+        $values = [];
+        foreach (DirectoryFields::all($organisation) as $field) {
+            $value = $saved[$field['id']] ?? null;
+            if ($field['type'] === 'checkboxes') {
+                $values[$field['id']] = $value === null || $value === '' ? [] : array_map('trim', explode(',', $value));
+            } elseif ($field['type'] === 'yesno') {
+                $values[$field['id']] = $value === 'Yes';
+            }
+        }
+
+        return $values;
+    }
+
     private function membership(Request $request, string $uid): Membership
     {
         $membership = Membership::query()->with('organisation')->where('uid', $uid)->firstOrFail();
