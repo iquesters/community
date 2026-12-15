@@ -83,8 +83,9 @@ class MembershipFormController extends Controller
     public function fields(Request $request, string $uid): JsonResponse
     {
         $organisation = $this->organisation($request, $uid);
-        $rows = CommunityField::query()->where('organisation_id', $organisation->id)->orderBy('sort')->orderBy('id')->get()
-            ->map(fn (CommunityField $f) => FieldForms::row($f, CommunityCategories::answered($organisation, $f->key)))->all();
+        $fields = CommunityField::query()->where('organisation_id', $organisation->id)->orderBy('sort')->orderBy('id')->get();
+        $answers = CommunityCategories::answeredCounts($organisation, $fields->pluck('key')->all());
+        $rows = $fields->map(fn (CommunityField $f) => FieldForms::row($f, $answers[$f->key] ?? 0))->all();
 
         return ApiResponse::success($rows, 'OK', 200, ['pagination' => ['total' => count($rows), 'offset' => 0, 'length' => max(1, count($rows))]]);
     }

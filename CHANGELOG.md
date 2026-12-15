@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **After combining two accounts, an approved membership comes first** (`MembershipService::current()`), so a newer waiting or rejected one from the other account can't hide it.
 - **Deleting an account removes its school history** (no longer listed in the directory with levels and years), and its proof files once the deletion is saved; one that can't be removed is logged.
 - **The app's join API makes an organisation's admins its members first**, as the website does, so they aren't asked to apply.
+- **The Membership form page counts answers in one go** (review of #17): `CommunityCategories::answeredCounts()` counts every question with one query and reads the waiting applications once (500 at a time), instead of once for each question. Choosing a kind uses it too.
 
 ### Added
 - **Setting `organisation_menu`** (off by default): on, organisers find **Members**, **Applications** (its five tabs) and **Membership form** in the **Organisation** menu (needs the organisation module's `OrganisationMenu`), and nobody sees the **Community** menu, super-admins too, for apps where a community is an organisation (e.g. Shoz). Off: the Community menu for its roles, as before (e.g. the alumni app). `community:seed` applies it (`Support\OrganisationMenuItems::apply()`). `CommunitySeeder::MODULE_NAME` and `MEMBER_TABLE` are public.

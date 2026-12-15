@@ -249,9 +249,11 @@ class CommunityCategories
             $keys = array_column($category['fields'], 'key');
             $existing = CommunityField::query()->where('organisation_id', $organisation->id)->get()->keyBy('key');
 
+            $leaving = $existing->filter(fn (CommunityField $f) => $f->source === CommunityField::SOURCE_CATEGORY && ! in_array($f->key, $keys, true));
+            $answers = self::answeredCounts($organisation, $leaving->pluck('key')->all());
             foreach ($existing as $field) {
                 if ($field->source === CommunityField::SOURCE_CATEGORY && ! in_array($field->key, $keys, true)) {
-                    self::answered($organisation, $field->key) > 0
+                    ($answers[$field->key] ?? 0) > 0
                         ? $field->update(['status' => CommunityField::STATUS_HIDDEN, 'updated_by' => $by])
                         : $field->delete();
                 }
@@ -293,28 +295,54 @@ class CommunityCategories
     /** How many of the organisation's member records have an answer under a key. */
     public static function answered(Organisation $organisation, string $key): int
     {
-        $records = (int) DB::table('member_record_metas')
+        return self::answeredCounts($organisation, [$key])[$key];
+    }
+
+    /**
+     * The same for several keys at once: one count query, and the waiting applications'
+     * answers read once (not once for each question).
+     *
+     * @param  string[]  $keys
+     * @return array<string, int> key => how many answered it
+     */
+    public static function answeredCounts(Organisation $organisation, array $keys): array
+    {
+        $keys = array_values(array_unique(array_map('strval', $keys)));
+        $counts = array_fill_keys($keys, 0);
+        if ($keys === []) {
+            return $counts;
+        }
+        $records = DB::table('member_record_metas')
             ->join('member_records', 'member_records.id', '=', 'member_record_metas.ref_parent')
             ->where('member_records.organisation_id', $organisation->id)
-            ->where('member_record_metas.meta_key', $key)
+            ->whereIn('member_record_metas.meta_key', $keys)
             ->whereNotNull('member_record_metas.meta_value')
             ->where('member_record_metas.meta_value', '!=', '')
-            ->count();
+            ->groupBy('member_record_metas.meta_key')
+            ->selectRaw('member_record_metas.meta_key as meta_key, count(*) as answers')
+            ->pluck('answers', 'meta_key');
+        foreach ($records as $key => $answers) {
+            $counts[(string) $key] += (int) $answers;
+        }
 
         // Applications waiting for a decision: their answers are only in application_data.
-        $waiting = Membership::query()
+        Membership::query()
             ->where('organisation_id', $organisation->id)
             ->whereIn('status', [Membership::STATUS_APPLIED, Membership::STATUS_ON_HOLD])
             ->whereNotNull('application_data')
-            ->pluck('application_data')
-            ->filter(function ($data) use ($key) {
-                $value = ((array) $data)[$key] ?? null;
+            ->select(['id', 'application_data'])
+            ->lazyById(500)
+            ->each(function (Membership $membership) use ($keys, &$counts) {
+                $data = (array) $membership->application_data;
+                foreach ($keys as $key) {
+                    $value = $data[$key] ?? null;
+                    if (is_array($value) ? $value !== [] : $value !== null && trim((string) $value) !== '') {
+                        $counts[$key]++;
+                    }
+                }
+            });
 
-                return is_array($value) ? $value !== [] : $value !== null && trim((string) $value) !== '';
-            })
-            ->count();
-
-        return $records + $waiting;
+        return $counts;
     }
 
     /** A new question's key from its label: "T-shirt size" → tshirt_size; never a reserved or taken one. */
