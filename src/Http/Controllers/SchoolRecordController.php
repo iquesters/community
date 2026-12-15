@@ -12,6 +12,7 @@ use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\MemberSchoolRecord;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\CommunityAccess;
+use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\SchoolForms;
 use Iquesters\Community\Support\SchoolLevels;
@@ -41,6 +42,8 @@ class SchoolRecordController extends Controller
     public function edit(Request $request, string $uid): View
     {
         $record = $this->record($request, $uid);
+        // Not asked in this kind of community: no form to change them.
+        abort_unless(CommunityCategories::hasSchoolRecords($record->organisation), 404);
         $slug = SchoolForms::recordsSlug($record->organisation);
         if (! DB::table('form_schemas')->where('slug', $slug)->exists()) {
             SchoolForms::syncRecords($record->organisation);
@@ -57,6 +60,11 @@ class SchoolRecordController extends Controller
     public function update(Request $request, string $uid): JsonResponse
     {
         $record = $this->record($request, $uid);
+        // Its kind of community doesn't keep school records (they read as none here): refused,
+        // so the ones saved before the kind changed stay as they are.
+        if (! CommunityCategories::hasSchoolRecords($record->organisation)) {
+            return response()->json(['success' => false, 'message' => "This community doesn't keep school records, so they can't be changed here."], 422);
+        }
         [$rows, $errors] = SchoolLevels::validate($record->organisation, (array) $request->input('school_records', []), false);
         if ($errors !== []) {
             return response()->json(['success' => false, 'message' => 'Please check the highlighted rows.', 'errors' => array_map(fn ($m) => [$m], $errors)], 422);

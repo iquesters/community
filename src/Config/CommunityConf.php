@@ -54,6 +54,14 @@ class CommunityConf extends BaseConf
     protected bool $self_registration;
 
     /**
+     * The organisers' member pages (Members, Applications, Membership form) in the
+     * Organisation menu, and no Community menu (super-admins included): for apps
+     * where a community is an organisation (e.g. Shoz). Run community:seed after
+     * changing it. Off: the Community menu as it is (e.g. the alumni app).
+     */
+    protected bool $organisation_menu;
+
+    /**
      * Someone signing in with a VERIFIED email or phone that matches exactly one
      * record of an organisation (e.g. from the school's lists) becomes a member
      * straight away, without applying.
@@ -100,6 +108,7 @@ class CommunityConf extends BaseConf
         $default_values->import_max_rows = 5000;
         $default_values->public_pages = true;
         $default_values->self_registration = true;
+        $default_values->organisation_menu = false;
         $default_values->auto_approve_matches = true;
         $default_values->approve_paid_memberships = true;
         $default_values->member_role = 'member';
@@ -129,6 +138,7 @@ class CommunityConf extends BaseConf
             'import_max_rows' => 'integer|min:1|max:50000',
             'public_pages' => 'boolean',
             'self_registration' => 'boolean',
+            'organisation_menu' => 'boolean',
             'auto_approve_matches' => 'boolean',
             'approve_paid_memberships' => 'boolean',
             'member_role' => 'nullable|string|max:125',

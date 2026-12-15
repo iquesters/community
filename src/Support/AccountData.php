@@ -2,11 +2,13 @@
 
 namespace Iquesters\Community\Support;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Iquesters\Community\Models\ApplicationProof;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\MemberRecordMeta;
+use Iquesters\Community\Models\MemberSchoolRecord;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Models\MembershipPeriod;
 use Iquesters\Community\Services\Membership\MembershipService;
@@ -41,21 +43,39 @@ final class AccountData
         $recordIds = MemberRecord::query()->where('user_id', $userId)->pluck('id');
         MemberRecord::query()->whereIn('id', $recordIds)->update(['name' => self::DELETED_NAME, 'email' => null, 'phone' => null]);
         MemberRecordMeta::query()->whereIn('ref_parent', $recordIds)->delete();
+        // Their school history too: the directory would still list it (levels, years, stream).
+        MemberSchoolRecord::query()->whereIn('member_record_id', $recordIds)->delete();
 
         $membershipIds = Membership::query()->where('user_id', $userId)->pluck('id');
         Membership::query()->whereIn('id', $membershipIds)->update(['application_data' => null]);
+        $files = [];
         foreach (ApplicationProof::query()->whereIn('membership_id', $membershipIds)->get() as $proof) {
             if ($proof->file_path) {
-                try {
-                    Storage::disk(MembershipService::PROOF_DISK)->delete($proof->file_path);
-                } catch (\Throwable $e) {
-                    Log::warning('A deleted account\'s proof file was not removed: '.$e->getMessage(), ['proof' => $proof->id]);
-                }
+                $files[$proof->id] = $proof->file_path;
             }
             $proof->delete();
         }
+        // The files only once the whole erase is saved: undone, the rows would point to nothing.
+        if ($files !== []) {
+            DB::afterCommit(fn () => self::removeProofFiles($files));
+        }
 
         MembershipPeriod::query()->where('user_id', $userId)->update(['name' => self::DELETED_NAME, 'email' => null]);
+    }
+
+    /** @param  array<int, string>  $files  proof id => path; one that stays is logged, to remove by hand */
+    private static function removeProofFiles(array $files): void
+    {
+        foreach ($files as $proofId => $path) {
+            try {
+                $removed = Storage::disk(MembershipService::PROOF_DISK)->delete($path);
+            } catch (\Throwable $e) {
+                $removed = false;
+            }
+            if (! $removed && Storage::disk(MembershipService::PROOF_DISK)->exists($path)) {
+                Log::warning('A deleted account\'s proof file was not removed: remove it by hand', ['proof' => $proofId, 'path' => $path]);
+            }
+        }
     }
 
     /** @return array<int, string> */

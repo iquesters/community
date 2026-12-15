@@ -8,6 +8,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Validation\ValidationException;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Services\Membership\MembershipService;
+use Iquesters\Community\Support\AdminMemberships;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\DirectoryFields;
@@ -38,6 +39,8 @@ class MembershipApiController extends Controller
     public function show(Request $request, string $uid): JsonResponse
     {
         $user = $request->user();
+        // As the website: an organisation's admins are its members already.
+        AdminMemberships::ensureFor($user);
         $organisation = $this->organisation($uid);
         if (! $organisation) {
             return ApiResponse::notFound('Organisation not found.');
@@ -98,6 +101,7 @@ class MembershipApiController extends Controller
 
     public function apply(Request $request, string $uid): JsonResponse
     {
+        AdminMemberships::ensureFor($request->user());
         $organisation = $this->organisation($uid);
         if (! $organisation) {
             return ApiResponse::notFound('Organisation not found.');

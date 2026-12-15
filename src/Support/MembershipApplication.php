@@ -35,8 +35,12 @@ class MembershipApplication
         $donationProduct = $changing ? MembershipPurchase::donation($organisation) : null;
         $order = $changing && $donationProduct ? MembershipPurchase::pendingOrder($user, MembershipPurchase::product($organisation)) : null;
 
+        // Saved as text (tick boxes "5K, 10K", yes/no "Yes"): back to what the form ticks.
+        $saved = $membership && ! $rejected ? (array) $membership->application_data : [];
+        $saved = \Iquesters\Community\Http\Controllers\MemberDetailsController::formValues($organisation, $saved) + $saved;
+
         return array_merge(
-            ($membership && ! $rejected ? (array) $membership->application_data : [
+            ($membership && ! $rejected ? $saved : [
                 // Only a real name (not the one guessed from their email at sign-up).
                 'name' => \Iquesters\Foundation\Support\PersonName::real($user),
                 'email' => $user->email ?? null,

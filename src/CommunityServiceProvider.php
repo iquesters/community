@@ -54,6 +54,9 @@ class CommunityServiceProvider extends BaseServiceProvider
         // The organisation's own forms (Start hosting, profile) ask what kind of community it is.
         \Iquesters\Community\Support\CommunityCategories::registerQuestion();
 
+        // Setting organisation_menu: Members, Applications and Membership form in the Organisation menu.
+        \Iquesters\Community\Support\OrganisationMenuItems::register();
+
         // The organisation's public page (/o/{uid}): Join as member, or where they stand.
         if (class_exists(\Iquesters\Organisation\Support\PublicPage::class)) {
             app(\Iquesters\Organisation\Support\PublicPage::class)->action('membership',

@@ -148,6 +148,69 @@ class MembershipFormTest extends TestCase
         $this->deleteJson("/community/fields/{$interests->uid}")->assertOk();
     }
 
+    public function test_school_records_saved_before_a_new_kind_are_kept_not_wiped(): void
+    {
+        // A school's alumni with records, then a kind that keeps none (review of #17, P1).
+        $club = $this->makeOrganisation('Old Boys');
+        $record = MemberRecord::create(['organisation_id' => $club->id, 'name' => 'Ann Roy', 'source' => 'manual']);
+        \Iquesters\Community\Support\SchoolLevels::attach($record, [['level' => 'icse', 'year' => 2003]]);
+        CommunityCategories::apply($club, 'club');
+        $this->actingAs($this->adminOf($club));
+
+        $this->putJson("/community/members/{$record->uid}/school-records", ['school_records' => []])->assertStatus(422)
+            ->assertJsonPath('message', "This community doesn't keep school records, so they can't be changed here.");
+        $this->get("/community/members/{$record->uid}/school/edit")->assertNotFound();
+        $this->assertSame(1, $record->schoolRecords()->count());
+        // The record says so, for its At school section.
+        $this->getJson("/community/members/data/{$record->uid}")->assertOk()->assertJsonFragment(['school_records' => '0']);
+    }
+
+    public function test_choosing_the_same_kind_again_keeps_hidden_questions_hidden(): void
+    {
+        $club = $this->makeOrganisation('Salt Lake Runners');
+        CommunityCategories::apply($club, 'sports');
+        $this->actingAs($this->adminOf($club));
+        $contact = CommunityField::query()->where('organisation_id', $club->id)->where('key', 'emergency_contact')->sole();
+        $this->putJson("/community/fields/{$contact->uid}", ['label' => $contact->label, 'type' => 'text', 'status' => 'hidden'])->assertOk();
+
+        $this->putJson("/community/membership-form/{$club->uid}/category", ['category' => 'sports'])->assertOk()
+            ->assertJsonPath('message', 'That is already its kind of community: nothing changed.');
+        $this->assertSame('hidden', $contact->fresh()->status);
+    }
+
+    public function test_answers_of_waiting_applications_count_and_reach_the_record(): void
+    {
+        $club = $this->makeOrganisation('Salt Lake Runners');
+        CommunityCategories::apply($club, 'sports');
+        CommunityField::create(['organisation_id' => $club->id, 'key' => 'distances', 'label' => 'Distances you run', 'type' => 'checkboxes', 'options' => ['5K', '10K'], 'sort' => 100]);
+        CommunityField::create(['organisation_id' => $club->id, 'key' => 'first_aid', 'label' => 'I know first aid', 'type' => 'yesno', 'sort' => 110]);
+        CommunityCategories::rebuildForms($club);
+        $user = $this->makeUser('user');
+        Sanctum::actingAs($user);
+        $answers = ['emergency_contact' => 'Raj Roy', 'emergency_phone' => '9800000002', 'tshirt_size' => 'M', 'distances' => ['5K', '10K'], 'first_aid' => true];
+        $this->postJson(self::API.$club->uid, self::PERSON + $answers)->assertOk();
+        $membership = Membership::query()->sole();
+
+        // Waiting: its answer counts, so the question can only be hidden.
+        $this->assertSame(1, CommunityCategories::answered($club, 'tshirt_size'));
+        $admin = $this->adminOf($club);
+        $size = CommunityField::query()->where('organisation_id', $club->id)->where('key', 'tshirt_size')->sole();
+        $this->actingAs($admin)->deleteJson("/community/fields/{$size->uid}")->assertStatus(422);
+        $size->update(['status' => CommunityField::STATUS_HIDDEN]);
+
+        // Put on hold and opened again: the ticks come back as ticks.
+        $membership->forceFill(['status' => Membership::STATUS_ON_HOLD])->save();
+        $values = \Iquesters\Community\Support\MembershipApplication::prefill($user, $club, $membership->fresh());
+        $this->assertSame(['5K', '10K'], $values['distances']);
+        $this->assertTrue($values['first_aid']);
+
+        // Approved: the hidden question's answer is on the record too.
+        $membership->forceFill(['status' => Membership::STATUS_APPLIED])->save();
+        app(MembershipService::class)->approve($membership->fresh(), $admin->id);
+        $record = MemberRecord::query()->where('organisation_id', $club->id)->sole();
+        $this->assertSame(['M', '5K, 10K'], [$record->getMetaValue('tshirt_size'), $record->getMetaValue('distances')]);
+    }
+
     public function test_starting_a_community_and_its_profile_ask_the_kind(): void
     {
         ConfProvider::from(\Iquesters\Foundation\Enums\Module::ORGANISATION)->self_start = true;

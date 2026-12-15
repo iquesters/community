@@ -68,6 +68,10 @@ class MembershipFormController extends Controller
     {
         $organisation = $this->organisation($request, $uid);
         $data = $request->validate(['category' => ['required', 'string', Rule::in(array_keys(CommunityCategories::all()))]], [], ['category' => 'kind of community']);
+        // The same kind again changes nothing: questions the admins hid or removed stay so.
+        if (CommunityCategories::of($organisation) === $data['category']) {
+            return response()->json(['success' => true, 'message' => 'That is already its kind of community: nothing changed.', 'redirect_url' => route('community.membership-form.edit', $organisation->uid).'#questions']);
+        }
         CommunityCategories::apply($organisation, $data['category'], (int) $request->user()->id);
         session()->flash('success', 'The form now asks what a '.strtolower((string) CommunityCategories::label($data['category'])).' needs. Change the questions below.');
 

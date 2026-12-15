@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Iquesters\Community\Models\CommunityField;
+use Iquesters\Community\Models\Membership;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\Organisation\Models\Organisation;
 
@@ -292,13 +293,28 @@ class CommunityCategories
     /** How many of the organisation's member records have an answer under a key. */
     public static function answered(Organisation $organisation, string $key): int
     {
-        return (int) DB::table('member_record_metas')
+        $records = (int) DB::table('member_record_metas')
             ->join('member_records', 'member_records.id', '=', 'member_record_metas.ref_parent')
             ->where('member_records.organisation_id', $organisation->id)
             ->where('member_record_metas.meta_key', $key)
             ->whereNotNull('member_record_metas.meta_value')
             ->where('member_record_metas.meta_value', '!=', '')
             ->count();
+
+        // Applications waiting for a decision: their answers are only in application_data.
+        $waiting = Membership::query()
+            ->where('organisation_id', $organisation->id)
+            ->whereIn('status', [Membership::STATUS_APPLIED, Membership::STATUS_ON_HOLD])
+            ->whereNotNull('application_data')
+            ->pluck('application_data')
+            ->filter(function ($data) use ($key) {
+                $value = ((array) $data)[$key] ?? null;
+
+                return is_array($value) ? $value !== [] : $value !== null && trim((string) $value) !== '';
+            })
+            ->count();
+
+        return $records + $waiting;
     }
 
     /** A new question's key from its label: "T-shirt size" → tshirt_size; never a reserved or taken one. */
@@ -339,7 +355,9 @@ class CommunityCategories
                 'label' => 'What kind of community is it?',
                 'type' => 'select',
                 'options' => [['value' => '', 'label' => 'Choose…'], ...self::options()],
-                'helperText' => 'Its membership form asks what this kind of community needs. Change the questions any time in Community → Membership form.',
+                // Where the page is: the Organisation menu with the setting organisation_menu, else Community.
+                'helperText' => 'Its membership form asks what this kind of community needs. Change the questions any time in '
+                    .(OrganisationMenuItems::on() ? 'Organisation' : 'Community').' → Membership form.',
             ],
             'rules' => fn () => ['string', Rule::in(array_keys(self::all()))],
             'value' => fn (Organisation $organisation) => self::of($organisation),

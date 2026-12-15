@@ -26,7 +26,7 @@ The history at the bottom shows every change, who made it, and the note.
 
 ## The membership form (for administrators)
 
-**Community → Membership form** sets what people answer when they join, on the website and in the app.
+**Community → Membership form** (**Organisation → Membership form** where the app puts the member pages in the Organisation menu, e.g. Shoz) sets what people answer when they join, on the website and in the app.
 
 The kind of community is also asked when someone starts hosting a community (**Start hosting** → *A community*), and its admins can change it on the organisation's **Edit profile**. All three places change the same setting.
 
