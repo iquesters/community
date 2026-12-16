@@ -6,21 +6,23 @@ use Illuminate\Support\Facades\DB;
 use Iquesters\Community\Database\Seeders\CommunitySeeder;
 use Iquesters\Community\Enums\Module as CommunityModule;
 use Iquesters\Community\Support\ApplicationTable;
+use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\OrganisationMenuItems;
 use Iquesters\Community\Tests\TestCase;
 use Iquesters\Foundation\Models\Module;
 use Iquesters\Foundation\Support\ConfProvider;
 use Iquesters\Organisation\Database\Seeders\OrganisationSeeder;
+use Iquesters\Organisation\Support\OrganisationContext;
 use Iquesters\Organisation\Support\OrganisationRoles;
 
 /**
- * Setting organisation_menu (e.g. Shoz): organisers find Members, Applications and
- * Membership form in the Organisation menu, and nobody sees the Community menu,
+ * Setting organisation_menu (e.g. Shoz): organisers find Members, Applications,
+ * Membership form, Bulk upload and (a school alumni association) School levels in the Organisation menu, and nobody sees the Community menu,
  * super-admins too. Off (the default, e.g. the alumni app): the Community menu as it is.
  */
 class OrganisationMenuItemsTest extends TestCase
 {
-    private const ITEMS = ['community-members', 'community-applications', 'community-membership-form'];
+    private const ITEMS = ['community-members', 'community-applications', 'community-membership-form', 'community-members-import', 'community-school-levels'];
 
     protected function setUp(): void
     {
@@ -79,6 +81,11 @@ class OrganisationMenuItemsTest extends TestCase
         $this->assertSame('community.membership-form.index',
             DB::table('navigation_items')->where('key', 'organisation.community-membership-form')->value('route'));
 
+        $import = DB::table('navigation_items')->where('key', 'organisation.community-members-import')->first();
+        $this->assertSame(['community.members.import.index', 'Bulk upload', CommunitySeeder::MANAGE_PERMISSION], [$import->route, $import->label, $import->permission]);
+        $levels = DB::table('navigation_items')->where('key', 'organisation.community-school-levels')->first();
+        $this->assertSame(['community.school-levels.index', 'School levels', OrganisationMenuItems::SCHOOL_LEVELS], [$levels->route, $levels->label, $levels->permission]);
+
         // No Community menu, super-admins too. Organisers still open the pages (permissions).
         $this->assertFalse($this->sees('super-admin', CommunitySeeder::MODULE_NAME));
         $this->assertTrue($this->sees('super-admin', OrganisationSeeder::MODULE_NAME));
@@ -103,5 +110,47 @@ class OrganisationMenuItemsTest extends TestCase
         $this->setting(false);
         $this->assertSame(['inactive'], array_values(array_unique($this->items())));
         $this->assertTrue($this->sees('admin', CommunitySeeder::MODULE_NAME));
+    }
+
+    public function test_bulk_upload_for_every_organisation_school_levels_only_for_a_school_alumni_association(): void
+    {
+        $this->setting(true);
+
+        $club = $this->makeOrganisation('Lakeside Runners');
+        $admin = $this->makeUser('admin');
+        OrganisationRoles::join($admin, $club, 'org-admin');
+
+        // A running club: Bulk upload yes, School levels no (menu and page).
+        $this->assertTrue($admin->can(CommunitySeeder::MANAGE_PERMISSION));
+        $this->assertFalse($admin->can(OrganisationMenuItems::SCHOOL_LEVELS));
+        $this->actingAs($admin)->get('/community/members/import')->assertOk();
+        $this->actingAs($admin)->get('/community/school-levels')->assertNotFound();
+
+        // The same organisation as a school alumni association: School levels too.
+        $club->setMetaValue(CommunityCategories::META, CommunityCategories::SCHOOL_ALUMNI);
+        $this->assertTrue($admin->fresh()->can(OrganisationMenuItems::SCHOOL_LEVELS));
+        $this->actingAs($admin)->get('/community/school-levels')->assertRedirect("/community/school-levels/{$club->uid}");
+        $this->actingAs($admin)->get("/community/school-levels/{$club->uid}")->assertOk();
+
+        // An organiser of a school and a club sees School levels only while working in the school.
+        $runners = $this->makeOrganisation('Hill Runners');
+        OrganisationRoles::join($admin, $runners, 'org-admin');
+        $this->actingAs($admin)->withSession([OrganisationContext::SESSION_KEY => $runners->uid]);
+        $this->assertFalse($admin->fresh()->can(OrganisationMenuItems::SCHOOL_LEVELS));
+        $this->get("/community/school-levels/{$runners->uid}")->assertNotFound();
+        $this->get('/community/school-levels')->assertRedirect("/community/school-levels/{$club->uid}");
+
+        // Members (no organiser role) never see it.
+        $this->assertFalse($this->makeUser('user')->can(OrganisationMenuItems::SCHOOL_LEVELS));
+    }
+
+    public function test_off_school_levels_open_for_any_organisation_as_before(): void
+    {
+        $club = $this->makeOrganisation('Lakeside Runners');
+        $admin = $this->makeUser('admin');
+        OrganisationRoles::join($admin, $club, 'org-admin');
+
+        $this->actingAs($admin)->get('/community/school-levels')->assertRedirect("/community/school-levels/{$club->uid}");
+        $this->actingAs($admin)->get("/community/school-levels/{$club->uid}")->assertOk();
     }
 }

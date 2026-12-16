@@ -2,27 +2,61 @@
 
 namespace Iquesters\Community\Support;
 
+use Illuminate\Support\Facades\Gate;
 use Iquesters\Community\Database\Seeders\CommunitySeeder;
 use Iquesters\Foundation\Models\Module;
+use Iquesters\Organisation\Models\Organisation;
 use Spatie\Permission\Models\Role;
 
 /**
  * Setting organisation_menu: the organisers' member pages in the Organisation
  * menu (organisation module's OrganisationMenu), for apps where a community is
- * an organisation (e.g. Shoz): Members, Applications and Membership form. The
- * Community menu is then hidden from everyone, super-admins too (they find the
- * same pages under Organisation; /module/community still opens). Off (the
- * default, e.g. the alumni app): nothing is added and the Community menu stays.
+ * an organisation (e.g. Shoz): Members, Applications, Membership form, Bulk upload
+ * and, for a school alumni association, School levels. The Community menu is then
+ * hidden from everyone, super-admins too (they find the same pages under
+ * Organisation; /module/community still opens). Off (the default, e.g. the alumni
+ * app): nothing is added and the Community menu stays.
  * After changing the setting, run community:seed (or apply()).
  */
 final class OrganisationMenuItems
 {
+    /**
+     * Who sees School levels in the Organisation menu (a gate ability, as the menu checks an
+     * item's "permission"): an organiser working in a school alumni association.
+     */
+    public const SCHOOL_LEVELS = 'community-school-levels';
+
     public static function register(): void
     {
         $registry = 'Iquesters\\Organisation\\Support\\OrganisationMenu';
         if (class_exists($registry)) {
             app($registry)->add('community', fn () => self::on() ? self::entries() : [], 20);
         }
+
+        Gate::define(self::SCHOOL_LEVELS, fn ($user) => self::schoolLevelsFor($user));
+    }
+
+    /**
+     * School levels are for a school alumni association: the organisation worked in (chosen at
+     * the top) is one, or, with none chosen (a super-admin's All organisations), one of those
+     * the person manages is.
+     */
+    public static function schoolLevelsFor($user): bool
+    {
+        if (! $user || ! $user->can(CommunitySeeder::MANAGE_PERMISSION)) {
+            return false;
+        }
+
+        $context = OrganisationResolver::context();
+        if ($context) {
+            return CommunityCategories::isSchool($context);
+        }
+
+        $ids = CommunityAccess::manageableOrganisationIds($user);
+
+        return $ids !== [] && Organisation::query()->whereIn('id', $ids)
+            ->whereHas('metas', fn ($m) => $m->where('meta_key', CommunityCategories::META)->whereIn('meta_value', CommunityCategories::schoolKinds()))
+            ->exists();
     }
 
     public static function on(): bool
@@ -95,6 +129,22 @@ final class OrganisationMenuItems
                 'label' => 'Membership form',
                 'route' => 'community.membership-form.index',
                 'permission' => CommunitySeeder::MANAGE_PERMISSION,
+            ],
+            [
+                // Members from a spreadsheet (CSV / Excel).
+                'key' => 'community-members-import',
+                'icon' => 'fas fa-file-import',
+                'label' => 'Bulk upload',
+                'route' => 'community.members.import.index',
+                'permission' => CommunitySeeder::MANAGE_PERMISSION,
+            ],
+            [
+                // Only for a school alumni association (the exams people pass out with).
+                'key' => 'community-school-levels',
+                'icon' => 'fas fa-graduation-cap',
+                'label' => 'School levels',
+                'route' => 'community.school-levels.index',
+                'permission' => self::SCHOOL_LEVELS,
             ],
         ];
     }

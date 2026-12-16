@@ -203,6 +203,20 @@ class CommunityCategories
         return $key ? (self::all()[$key]['label'] ?? null) : null;
     }
 
+    /** Whether it chose a kind that asks about the school (a school alumni association); no kind chosen: no. */
+    public static function isSchool(?Organisation $organisation): bool
+    {
+        $key = self::of($organisation);
+
+        return $key !== null && (bool) (self::all()[$key]['school'] ?? false);
+    }
+
+    /** The kinds that ask about the school. @return list<string> */
+    public static function schoolKinds(): array
+    {
+        return array_keys(array_filter(self::all(), fn (array $c) => (bool) ($c['school'] ?? false)));
+    }
+
     /** Whether the form asks what people completed at the school: a school alumni association, or (as before) no kind chosen. */
     public static function hasSchoolRecords(?Organisation $organisation): bool
     {

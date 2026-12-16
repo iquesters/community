@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (17 Dec)
+- **Bulk upload and School levels in the Organisation menu** (setting `organisation_menu`, e.g. Shoz). *Bulk upload* (member import) is there for every organiser. *School levels* shows only when the organisation worked in (chosen at the top) is a school alumni association, as it is the only kind with school levels: a gate ability `community-school-levels` (`OrganisationMenuItems::SCHOOL_LEVELS`) decides, and the School levels pages refuse other kinds while the Organisation menu is on. Without the setting (the alumni app) nothing changes. Run `community:seed` to add the two menu items. New: `CommunityCategories::isSchool()` and `schoolKinds()`.
+
 ### Fixed (16-17 Dec, QA)
 - **A membership question never opens with a blank question or an unknown answer type** (saving would then change it): an empty question shows its key in words, an unknown type as *Short answer* (and is logged).
 
