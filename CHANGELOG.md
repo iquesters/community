@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (16-17 Dec, QA)
+- **A membership question never opens with a blank question or an unknown answer type** (saving would then change it): an empty question shows its key in words, an unknown type as *Short answer* (and is logged).
+
+
 ### Fixed (review of #16 and #17, issues #18 and #19)
 - **School records are no longer wiped in a community that keeps none.** After a change to a kind other than a school's alumni, saving a member's *At school* section deleted all their records; now it is refused ("This community doesn't keep school records…") and the records stay. The section shows only where the kind keeps them (record flag `school_records`; run `community:seed` to update the Members table).
 - **Answers on applications waiting for a decision count as answered**, so their question can only be hidden, not removed; and approving copies the answers to hidden questions too.

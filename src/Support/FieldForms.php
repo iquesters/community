@@ -2,6 +2,8 @@
 
 namespace Iquesters\Community\Support;
 
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Community\Models\CommunityField;
@@ -112,11 +114,18 @@ class FieldForms
     /** A question as the table and its form show it. */
     public static function row(CommunityField $field, int $answers): array
     {
+        // Never a blank question or an answer type the form doesn't list: saving the form would
+        // then change it (QA-018). An unknown type is shown as a short answer, and logged.
+        $type = array_key_exists((string) $field->type, CommunityField::TYPES) ? $field->type : 'text';
+        if ($type !== $field->type) {
+            Log::warning('community.field_unknown_type', ['field' => $field->uid, 'type' => $field->type]);
+        }
+
         return [
             'uid' => $field->uid,
-            'label' => $field->label,
+            'label' => trim((string) $field->label) !== '' ? $field->label : Str::headline((string) $field->key),
             'key' => $field->key,
-            'type' => $field->type,
+            'type' => $type,
             'type_label' => $field->typeLabel(),
             // The choices as people see them, one per line.
             'options' => implode("\n", $field->choiceLabels()),
