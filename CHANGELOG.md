@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (18 Dec)
+- **A WhatsApp line for each membership message** (approved, application received, on hold, not approved, please pay), e.g. *Your membership of TTV Alumni Association is approved. Welcome!* with the membership page link; *Recommended* for *Membership approved*. Sent only where iquesters/notifications has WhatsApp set up and the organisation switched the message on (its Notification settings); the member's mobile is passed along (their account's, else the one they applied with).
+
 ### Added (17 Dec)
 - **Bulk upload and School levels in the Organisation menu** (setting `organisation_menu`, e.g. Shoz). *Bulk upload* (member import) is there for every organiser. *School levels* shows only when the organisation worked in (chosen at the top) is a school alumni association, as it is the only kind with school levels: a gate ability `community-school-levels` (`OrganisationMenuItems::SCHOOL_LEVELS`) decides, and the School levels pages refuse other kinds while the Organisation menu is on. Without the setting (the alumni app) nothing changes. Run `community:seed` to add the two menu items. New: `CommunityCategories::isSchool()` and `schoolKinds()`.
 
