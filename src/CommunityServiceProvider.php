@@ -36,7 +36,7 @@ class CommunityServiceProvider extends BaseServiceProvider
         parent::boot();
 
         // Uids are UUIDv7 now (foundation Support\Uid): old links with their ULIDs still work.
-        \Iquesters\Foundation\Support\Uid::acceptLegacyFor('Iquesters\\Community\\Http\\Controllers');
+        \Iquesters\Foundation\Support\Uid::acceptLegacyFor('Iquesters\\Community\\Http\\Controllers', '2026_12_09_000002_community_uids_to_uuid7');
 
         // Deleting or merging accounts (foundation AccountLifecycle): entries kept as "Deleted user", or moved.
         \Iquesters\Community\Support\AccountData::register();

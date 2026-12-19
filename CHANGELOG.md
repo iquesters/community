@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (19 Dec)
+- **Old links (ULIDs) are converted only while this module's uid migration has run**: not before `migrate`, and not after a rollback, when a redirect to the new uid found nothing (foundation `Uid::acceptLegacyFor()` with the migration's name).
+
 ### Added (18 Dec)
 - **A WhatsApp line for each membership message** (approved, application received, on hold, not approved, please pay), e.g. *Your membership of TTV Alumni Association is approved. Welcome!* with the membership page link; *Recommended* for *Membership approved*. Sent only where iquesters/notifications has WhatsApp set up and the organisation switched the message on (its Notification settings); the member's mobile is passed along (their account's, else the one they applied with).
 
