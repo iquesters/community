@@ -6,6 +6,8 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Route;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Models\MembershipPeriod;
+use Iquesters\Foundation\Support\LocalTime;
+use Iquesters\Foundation\Support\PublicSite;
 
 /**
  * The messages the community module sends, when iquesters/notifications is
@@ -50,6 +52,7 @@ class CommunityNotifications
                 'subject' => 'Welcome to {{organisation}}',
                 'body' => "Dear {{name}},\n\nYour membership of **{{organisation}}** is approved. Welcome!\n\n{{validity}}\n\n[Open your membership]({{membership_url}})\n\n{{organisation}}",
             ]],
+            'whatsapp' => ['text' => 'Your membership of {{organisation}} is approved. Welcome! {{validity}}', 'link' => '{{membership_url}}', 'recommended' => true],
         ]);
         self::registerJourneyTypes(app(self::TYPES));
     }
@@ -75,6 +78,7 @@ class CommunityNotifications
                 'subject' => 'We received your application to {{organisation}}',
                 'body' => "Dear {{name}},\n\nThank you for applying for membership of **{{organisation}}**. The organisers will check your application and let you know by email.\n\n[See your application]({{membership_url}})\n\n{{organisation}}",
             ]],
+            'whatsapp' => ['text' => 'We received your application to {{organisation}}. The organisers will look at it soon.', 'link' => '{{membership_url}}'],
         ]);
         $types->register('membership.on_hold', [
             'label' => 'Membership: more details needed',
@@ -86,6 +90,7 @@ class CommunityNotifications
                 'subject' => 'Your application to {{organisation}}: a little more needed',
                 'body' => "Dear {{name}},\n\nThe organisers of **{{organisation}}** looked at your application and need a little more:\n\n> {{note}}\n\nPlease update your application and send it again.\n\n[Update your application]({{membership_url}})\n\n{{organisation}}",
             ]],
+            'whatsapp' => ['text' => 'Your application to {{organisation}} needs a little more: {{note}}', 'link' => '{{membership_url}}'],
         ]);
         $types->register('membership.rejected', [
             'label' => 'Membership not approved',
@@ -97,6 +102,7 @@ class CommunityNotifications
                 'subject' => 'Your application to {{organisation}}',
                 'body' => "Dear {{name}},\n\nThank you for applying to **{{organisation}}**. We're sorry: your application was not approved.\n\n> {{note}}\n\nIf you think this is a mistake, simply reply to this email.\n\n{{organisation}}",
             ]],
+            'whatsapp' => ['text' => 'Your application to {{organisation}} was not approved. {{note}}', 'link' => '{{membership_url}}'],
         ]);
         $types->register('membership.order_placed', [
             'label' => 'Membership: please pay',
@@ -115,6 +121,7 @@ class CommunityNotifications
                 'subject' => 'Your {{organisation}} membership: please pay {{reference}}',
                 'body' => "Dear {{name}},\n\nThank you for choosing **{{membership}}** of **{{organisation}}**.\n\nPlease pay **{{amount}}** for order **{{reference}}** by UPI:\n\n[Pay now]({{pay_url}})\n\nAfter paying, send the UTR and a screenshot on the same page; we'll confirm by email.\n\n{{organisation}}",
             ]],
+            'whatsapp' => ['text' => 'Thank you for choosing {{membership}} of {{organisation}}. Please pay {{amount}} for order {{reference}}.', 'link' => '{{pay_url}}'],
         ]);
     }
 
@@ -148,6 +155,7 @@ class CommunityNotifications
         (self::SENDER)::send('membership.order_placed', $order->organisation_id, [
             'email' => $user->email ?? null,
             'name' => $user->name ?? null,
+            'phone' => $user->phone ?? null,
             'user_id' => $user->getAuthIdentifier(),
         ], [
             'name' => (string) ($user->name ?? ''),
@@ -155,7 +163,7 @@ class CommunityNotifications
             'membership' => (string) ($product->name ?? 'Membership'),
             'reference' => (string) $order->reference,
             'amount' => $money,
-            'pay_url' => Route::has('payment.pay') ? route('payment.pay', $order->uid) : '',
+            'pay_url' => Route::has('payment.pay') ? PublicSite::route('payment.pay', $order->uid) : '',
         ], $order);
     }
 
@@ -171,12 +179,14 @@ class CommunityNotifications
         (self::SENDER)::send($type, $membership->organisation_id, [
             'email' => $membership->user?->email ?? ($data['email'] ?? null),
             'name' => $name,
+            // For WhatsApp, where the organisation sends this message by WhatsApp too.
+            'phone' => $membership->user?->phone ?: ($data['phone'] ?? null),
             'user_id' => $membership->user_id,
         ], [
             'name' => (string) $name,
             'organisation' => $membership->organisation?->name ?? '',
             'note' => $note,
-            'membership_url' => Route::has('community.membership') ? route('community.membership', ['organisation' => $membership->organisation?->uid]) : '',
+            'membership_url' => Route::has('community.membership') ? PublicSite::route('community.membership', ['organisation' => $membership->organisation?->uid]) : '',
         ], $membership);
     }
 
@@ -189,20 +199,22 @@ class CommunityNotifications
         $data = (array) $membership->application_data;
         $period = MembershipPeriod::query()->where('membership_id', $membership->id)->where('status', MembershipPeriod::STATUS_ACTIVE)->orderByDesc('valid_until')->first();
         $validity = $period?->valid_until
-            ? 'Valid '.($period->valid_from ? \Iquesters\Foundation\Support\LocalTime::date($period->valid_from).' – ' : 'until ').\Iquesters\Foundation\Support\LocalTime::date($period->valid_until).'.'
+            ? 'Valid '.($period->valid_from ? LocalTime::date($period->valid_from).' – ' : 'until ').LocalTime::date($period->valid_until).'.'
             : '';
         $name = $membership->user?->name ?? ($data['name'] ?? '');
 
         (self::SENDER)::send('membership.approved', $membership->organisation_id, [
             'email' => $membership->user?->email ?? ($data['email'] ?? null),
             'name' => $name,
+            // For WhatsApp, where the organisation sends this message by WhatsApp too.
+            'phone' => $membership->user?->phone ?: ($data['phone'] ?? null),
             'user_id' => $membership->user_id,
         ], [
             'name' => (string) $name,
             'organisation' => $membership->organisation?->name ?? '',
             'member_label' => (string) DirectoryFields::conf()->member_label,
             'validity' => $validity,
-            'membership_url' => Route::has('community.membership') ? route('community.membership', ['organisation' => $membership->organisation?->uid]) : '',
+            'membership_url' => Route::has('community.membership') ? PublicSite::route('community.membership', ['organisation' => $membership->organisation?->uid]) : '',
         ], $membership);
     }
 }

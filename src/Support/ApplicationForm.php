@@ -4,9 +4,9 @@ namespace Iquesters\Community\Support;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Iquesters\Community\Models\ApplicationProof;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * The membership application form, a form schema rendered by user-interface's
@@ -81,7 +81,7 @@ class ApplicationForm
         ];
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
-            'uid' => $existing->uid ?? (string) Str::ulid(),
+            'uid' => $existing->uid ?? Uid::make(),
             'name' => 'Member details: '.$organisation->name,
             'description' => 'A member edits their own details (community:seed rebuilds it)',
             'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
@@ -103,11 +103,14 @@ class ApplicationForm
                 'id' => 'school_records',
                 'label' => 'Your years at this school',
                 'type' => 'repeater',
+                // At least one row (the service refuses none): forms keep Send off until one is added.
+                'required' => true,
+                'rowLabel' => 'School record',
                 'addLabel' => 'Add another',
                 'fields' => [
                     ['id' => 'level', 'label' => 'Completed', 'type' => 'select', 'required' => true, 'options' => [['value' => '', 'label' => 'Choose…'], ...SchoolLevels::options($organisation)]],
                     ['id' => 'year', 'label' => 'Year (passed out or left)', 'type' => 'number', 'required' => true, 'min' => SchoolLevels::yearRange($organisation)[0], 'max' => SchoolLevels::yearRange($organisation)[1]],
-                    ['id' => 'class_left', 'label' => 'Class left after (only if you left early)', 'type' => 'number', 'min' => 1, 'max' => 12],
+                    ['id' => 'class_left', 'label' => 'Class left after (only if you left early)', 'type' => 'number', 'min' => 1, 'max' => 12, 'showWhen' => ['field' => 'level', 'equals' => SchoolLevels::LEFT]],
                     ['id' => 'stream', 'label' => 'Stream (e.g. Science)', 'type' => 'text', 'maxLength' => 64],
                 ],
             ],
@@ -119,10 +122,12 @@ class ApplicationForm
         $fields = [
             // Which organisation (prefilled by the page; multiple-organisation mode).
             ['id' => 'organisation_uid', 'type' => 'hidden'],
-            ['id' => 'details', 'type' => 'section', 'label' => 'Your details', 'description' => 'As the school would have them, so we can find your record.'],
+            // The line under it follows the kind of community ("As the school would have them…").
+            array_filter(['id' => 'details', 'type' => 'section', 'label' => 'Your details', 'description' => CommunityCategories::detailsText($organisation)]),
         ];
 
-        foreach (DirectoryFields::all() as $field) {
+        // The organisation's own questions when it chose its kind of community, else the directory's.
+        foreach (DirectoryFields::all($organisation) as $field) {
             $definition = $field['field'];
             $definition['id'] = $field['id'];
             $definition['meta'] = $field['meta'];
@@ -134,13 +139,16 @@ class ApplicationForm
             $fields[] = $definition;
         }
 
-        array_push($fields, ...self::schoolFields($organisation));
-
-        if (ProofFields::all() !== []) {
-            $fields[] = ['id' => 'proof', 'type' => 'section', 'label' => 'Proof', 'description' => 'Helps when the school\'s records don\'t have you. Only administrators see it.'];
+        // What they completed at the school: only a school's alumni (or no kind chosen, as before).
+        if (CommunityCategories::hasSchoolRecords($organisation)) {
+            array_push($fields, ...self::schoolFields($organisation));
         }
 
-        foreach (ProofFields::all() as $proof) {
+        if (ProofFields::all($organisation) !== []) {
+            $fields[] = ['id' => 'proof', 'type' => 'section', 'label' => 'Proof', 'description' => CommunityCategories::proofText($organisation)];
+        }
+
+        foreach (ProofFields::all($organisation) as $proof) {
             $isFile = $proof['kind'] === ApplicationProof::KIND_FILE;
             $fields[] = array_filter([
                 'id' => self::PROOF_PREFIX.$proof['id'],
@@ -214,7 +222,7 @@ class ApplicationForm
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
 
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
-            'uid' => $existing->uid ?? (string) Str::ulid(),
+            'uid' => $existing->uid ?? Uid::make(),
             'name' => 'Membership application'.($organisation ? ': '.$organisation->name : ''),
             'description' => 'Built from the member directory, the school levels and the proof settings (community:seed rebuilds it)',
             'schema' => json_encode(self::schema($organisation), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),

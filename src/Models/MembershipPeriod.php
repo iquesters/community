@@ -6,8 +6,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Str;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Foundation\Support\Uid;
 
 /** A paid membership period (from a commerce order's membership line). */
 class MembershipPeriod extends Model
@@ -28,7 +28,7 @@ class MembershipPeriod extends Model
     protected static function booted(): void
     {
         static::creating(function (self $period) {
-            $period->uid ??= (string) Str::ulid();
+            $period->uid ??= Uid::make();
             $period->status ??= self::STATUS_ACTIVE;
         });
     }

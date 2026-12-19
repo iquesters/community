@@ -5,8 +5,8 @@ namespace Iquesters\Community\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Str;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * One person in the member directory, with or without a login.
@@ -49,7 +49,7 @@ class MemberRecord extends Model
     protected static function booted(): void
     {
         static::creating(function (self $record) {
-            $record->uid ??= (string) Str::ulid();
+            $record->uid ??= Uid::make();
         });
     }
 

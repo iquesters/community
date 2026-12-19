@@ -15,6 +15,7 @@ use Iquesters\Community\Services\Membership\MembershipService;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\ApplicationTable;
 use Iquesters\Community\Support\CommunityAccess;
+use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\SchoolLevels;
 use Iquesters\Foundation\System\Http\ApiResponse;
@@ -177,7 +178,7 @@ class ApplicationAdminController extends Controller
         $membership = $this->find($request, $uid);
         $validated = $request->validate([
             'decision' => ['required', Rule::in(['approve', 'hold', 'reject'])],
-            'link_record_uid' => ['nullable', 'string', 'max:26'],
+            'link_record_uid' => ['nullable', 'string', 'max:36'],
             // The applicant sees the reason for hold and reject.
             'note' => [Rule::requiredIf(in_array($request->input('decision'), ['hold', 'reject'], true)), 'nullable', 'string', 'max:2000'],
         ], ['note.required' => 'Tell the applicant why (they will see this).']);
@@ -236,6 +237,8 @@ class ApplicationAdminController extends Controller
             'school' => $school = SchoolLevels::describe($membership->organisation, (array) ($data['school_records'] ?? [])),
             'batch' => $school,
             'organisation' => $membership->organisation?->name,
+            // Its organisation asks its own questions: the record shows an Answers section.
+            'own_questions' => CommunityCategories::of($membership->organisation) ? '1' : '0',
             'status' => $membership->status,
             // A paid membership not paid yet: its payment, not a decision, comes next.
             'status_label' => ($order = self::unpaidOrder($membership))

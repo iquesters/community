@@ -4,7 +4,7 @@ namespace Iquesters\Community\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Str;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * One of a member's school records: a level passed and its year (e.g. ICSE
@@ -20,7 +20,7 @@ class MemberSchoolRecord extends Model
 
     protected static function booted(): void
     {
-        static::creating(fn (self $row) => $row->uid ??= (string) Str::ulid());
+        static::creating(fn (self $row) => $row->uid ??= Uid::make());
     }
 
     public function memberRecord(): BelongsTo

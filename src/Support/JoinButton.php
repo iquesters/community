@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\PublicSite;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\Route;
 use Iquesters\Community\Models\Membership;
@@ -27,7 +28,7 @@ class JoinButton
         if (! Route::has('community.membership')) {
             return null;
         }
-        $url = route('community.membership', ['organisation' => $organisation->uid]);
+        $url = PublicSite::route('community.membership', ['organisation' => $organisation->uid]);
         $label = DirectoryFields::conf()->member_label;
         $join = [
             'label' => 'Join as member',
@@ -61,7 +62,7 @@ class JoinButton
 
             return [
                 'label' => 'Membership under review',
-                'url' => $payable && Route::has('payment.pay') ? route('payment.pay', $order->uid) : $url,
+                'url' => $payable && Route::has('payment.pay') ? PublicSite::route('payment.pay', $order->uid) : $url,
                 'icon' => 'fa-hourglass-half',
                 'variant' => 'muted',
                 'note' => $payable ? 'Waiting for your payment (order '.$order->reference.').' : 'Your payment is being checked.',

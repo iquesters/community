@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * A person's membership of one organisation: their application and its approval.
@@ -71,7 +72,7 @@ class Membership extends Model
     protected static function booted(): void
     {
         static::creating(function (self $membership) {
-            $membership->uid ??= (string) Str::ulid();
+            $membership->uid ??= Uid::make();
         });
     }
 

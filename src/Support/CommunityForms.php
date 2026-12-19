@@ -6,7 +6,7 @@ use Iquesters\Organisation\Models\Organisation;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Community's other form schemas (the application and decision forms have
@@ -89,7 +89,8 @@ class CommunityForms
         $limits = $product->amountLimits();
         $text = $product->amountLimitsText();
         $fields = [[
-            'id' => 'giving', 'type' => 'section', 'label' => 'Support '.$organisation->name,
+            // Stands out (a tinted panel), so people notice they can give.
+            'id' => 'giving', 'type' => 'section', 'label' => 'Support '.$organisation->name, 'highlight' => true,
             'description' => (method_exists($product, 'donationMessage') ? $product->donationMessage() : null)
                 ?? 'Would you like to add a donation? Every gift helps '.$organisation->name.'. It is optional.',
         ]];
@@ -232,7 +233,7 @@ class CommunityForms
 
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
-            'uid' => $existing->uid ?? (string) Str::ulid(),
+            'uid' => $existing->uid ?? Uid::make(),
             'name' => $name,
             'description' => "Community module form ({$slug}); community:seed rebuilds it",
             'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),

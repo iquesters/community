@@ -25,6 +25,11 @@ class EventMembershipDetails implements MembershipDetails
 
     public function fields(Event $event): array
     {
+        // Only a school's alumni (or no kind of community chosen, as before) are asked what they studied.
+        if (! CommunityCategories::hasSchoolRecords($event->organisation)) {
+            return [];
+        }
+
         return [
             ['id' => 'school_level', 'label' => 'Studied up to', 'type' => 'select', 'required' => true, 'options' => SchoolLevels::options($event->organisation)],
             ['id' => 'school_year', 'label' => 'Year of passing', 'type' => 'number', 'required' => true, 'min' => SchoolLevels::yearRange($event->organisation)[0], 'max' => SchoolLevels::yearRange($event->organisation)[1], 'placeholder' => 'e.g. 2005'],

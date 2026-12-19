@@ -4,7 +4,7 @@ namespace Iquesters\Community\Support;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * The Applications list: a generic table (table and split modes) whose rows
@@ -26,6 +26,8 @@ class ApplicationTable
             'record' => [
                 ['form' => ApplicationForm::SLUG, 'mode' => 'view', 'title' => 'Application'],
                 ['html' => '/community/applications/{uid}/proofs'],
+                // The organisation's own questions (Membership form), when it chose its kind of community.
+                ['html' => '/community/applications/{uid}/answers', 'title' => 'Answers', 'when' => ['own_questions' => '1']],
                 ['form' => DecisionForm::SLUG, 'mode' => 'edit', 'title' => 'Decision', 'when' => ['status' => ['applied', 'on_hold']]],
                 ['html' => '/community/applications/{uid}/history', 'title' => 'History'],
             ],
@@ -65,7 +67,7 @@ class ApplicationTable
         }
 
         DB::table('table_schemas')->updateOrInsert(['slug' => self::SLUG], [
-            'uid' => $existing->uid ?? (string) Str::ulid(),
+            'uid' => $existing->uid ?? Uid::make(),
             'name' => 'Applications',
             'description' => 'People asking to join your organisation. Open one to see their details, proof and matching records, then approve, hold or reject.',
             'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
