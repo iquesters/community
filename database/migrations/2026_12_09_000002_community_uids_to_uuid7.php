@@ -22,6 +22,8 @@ return new class extends Migration
 
     public function down(): void
     {
+        // The chosen organisation in the settings: its old ULID again (from organisations' legacy_uid).
+        UidUpgrade::restoreJsonKeys('module_settings', 'settings', ['default_organisation_uid'], ['organisations'], ['module' => 'iquesters/community']);
         UidUpgrade::restore(self::TABLES);
     }
 };

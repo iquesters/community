@@ -35,8 +35,12 @@ class MemberPhone
         return ['id' => self::CODE_FIELD, 'label' => 'Country code', 'type' => 'select', 'default' => self::DEFAULT_CODE, 'options' => Phone::options()];
     }
 
-    /** The form's fields with the country code before "phone" (and the phone field said plainly). */
-    public static function addCodeField(array $fields): array
+    /**
+     * The form's fields with the country code before "phone" (and the phone field said plainly),
+     * the code shown in the number's box. $own: the person's own form (their application): their
+     * email and mobile get Verify, then a tick (user-interface "verify": "self").
+     */
+    public static function addCodeField(array $fields, bool $own = false): array
     {
         $out = [];
         foreach ($fields as $field) {
@@ -46,6 +50,12 @@ class MemberPhone
                 $field['label'] = ($field['label'] ?? 'Phone') === 'Phone' ? 'Mobile' : $field['label'];
                 $field['placeholder'] ??= 'e.g. 98000 00000';
                 $field['maxLength'] = 20;
+                $field['codeField'] = self::CODE_FIELD;
+                if ($own) {
+                    $field['verify'] = 'self';
+                }
+            } elseif ($own && ($field['id'] ?? null) === 'email') {
+                $field['verify'] = 'self';
             }
             $out[] = $field;
         }

@@ -14,15 +14,21 @@ use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\MembershipApplication;
 use Iquesters\Community\Support\MembershipPurchase;
+use Iquesters\Community\Support\MembershipStanding;
+use Iquesters\Community\Support\MembershipValidity;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\ProofFields;
 use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Organisation\Support\PublicOrganisations;
 
 /**
  * Joining an organisation from an app (Bearer token): the website's Membership page, its
  * form (a form schema), rules and code (Support\MembershipApplication).
  *
+ *   GET  /api/community/v1/me/memberships                     My communities: every organisation
+ *                                                              they belong to or are joining, with
+ *                                                              how long a membership is good for
  *   GET  /api/community/v1/me/membership/{organisation uid}   where they stand, and the form
  *   POST /api/community/v1/me/membership/{organisation uid}   apply (a paid membership: and
  *                                                              its order, to pay with the
@@ -56,25 +62,8 @@ class MembershipApiController extends Controller
         }
 
         $membership = $this->memberships->current($user, $organisation);
-        $paid = MembershipPurchase::paid($organisation);
-        $order = $paid && $membership?->status === Membership::STATUS_APPLIED
-            ? MembershipPurchase::pendingOrder($user, MembershipPurchase::product($organisation))
-            : null;
-
-        [$status, $reason] = match (true) {
-            $membership?->status === Membership::STATUS_APPROVED => ['member', null],
-            $order !== null && in_array($order->status, ['awaiting_payment', 'rejected'], true) => ['to_pay', 'Waiting for your payment (order '.$order->reference.').'],
-            $order !== null => ['payment_checking', 'Your payment is being checked.'],
-            $membership !== null && $membership->isOpen() => ['under_review', $membership->status === Membership::STATUS_ON_HOLD
-                ? 'The organisers asked for more details: check your application and send it again.' : 'The organisers are checking your application.'],
-            default => [$membership?->status === Membership::STATUS_REJECTED ? 'rejected' : 'none', null],
-        };
-        // Being paid with something else (e.g. an event registration with membership).
-        $inOrder = in_array($status, ['none', 'rejected'], true) ? MembershipPurchase::inOpenOrder($user, $organisation) : null;
-        if ($inOrder) {
-            $status = 'in_order';
-            $reason = 'Your membership is in order '.$inOrder['order']->reference.': it is done once that is paid.';
-        }
+        ['status' => $status, 'reason' => $reason, 'paid' => $paid, 'order' => $order, 'in_order' => $inOrder]
+            = MembershipStanding::of($user, $organisation, $membership);
 
         // The form: to apply (none, rejected: afresh), to answer the admins (on hold), or to change
         // a paid one before going on to pay.
@@ -97,6 +86,70 @@ class MembershipApiController extends Controller
             'file_fields' => array_column($fileFields, 'id'),
             'values' => $mayApply ? MembershipApplication::prefill($user, $organisation, $membership, $changing) : null,
         ], 'Membership.');
+    }
+
+    /**
+     * My communities: every organisation they belong to or are joining (rejected ones left
+     * out), what needs doing first (a payment), then members, then the ones being checked,
+     * then ended memberships. A member's validity: MembershipValidity.
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        AdminMemberships::ensureFor($user);
+        $label = DirectoryFields::conf()->member_label;
+        if (CommunityAccess::isPlatformAdmin($user)) {
+            return ApiResponse::success(['member_label' => $label, 'memberships' => []], 'Your communities.');
+        }
+
+        // An approved membership first for each organisation (as MembershipService::current), else the latest.
+        $memberships = Membership::query()
+            ->where('user_id', $user->getAuthIdentifier())
+            ->with('organisation.metas')
+            ->orderByRaw('case when status = ? then 0 else 1 end', [Membership::STATUS_APPROVED])
+            ->latest('id')
+            ->get()
+            ->unique('organisation_id')
+            ->keyBy('organisation_id');
+        $organisations = $memberships->map(fn (Membership $m) => $m->organisation)->filter();
+        // Joining with something else that isn't paid yet (e.g. an event registration).
+        foreach (MembershipPurchase::openOrders($user) as $organisationId => $open) {
+            $organisations[$organisationId] ??= $open['order']->organisation;
+        }
+
+        $items = $organisations
+            ->filter(fn ($o) => $o instanceof Organisation && $o->status === 'active')
+            ->map(function (Organisation $organisation) use ($user, $memberships) {
+                $membership = $memberships->get($organisation->id);
+                $standing = MembershipStanding::of($user, $organisation, $membership);
+                if (in_array($standing['status'], ['none', 'rejected'], true)) {
+                    return null;
+                }
+                $member = $standing['status'] === 'member';
+                ['validity' => $validity, 'next' => $next] = $member
+                    ? MembershipValidity::of($membership) : ['validity' => null, 'next' => null];
+
+                return [
+                    'organisation' => $this->card($organisation),
+                    'status' => $standing['status'],
+                    'reason' => $standing['reason'],
+                    'order_uid' => $standing['order']?->uid ?? $standing['in_order']['order']->uid ?? null,
+                    // When they became a member (a moment: each viewer sees their own day).
+                    'since' => $member ? ($membership->decided_at ?? $membership->created_at)?->toIso8601String() : null,
+                    'validity' => $validity,
+                    'next' => $next,
+                ];
+            })
+            ->filter()
+            ->sortBy(fn (array $item) => [match (true) {
+                $item['status'] === 'to_pay' => 0,
+                $item['status'] === 'member' && $item['validity']['state'] !== 'expired' => 1,
+                $item['status'] !== 'member' => 2,
+                default => 3,
+            }, mb_strtolower($item['organisation']['name'])])
+            ->values();
+
+        return ApiResponse::success(['member_label' => $label, 'memberships' => $items->all()], 'Your communities.');
     }
 
     public function apply(Request $request, string $uid): JsonResponse
@@ -129,6 +182,16 @@ class MembershipApiController extends Controller
             'to_pay' => $order !== null && ! $order->isPaid(),
             'message' => $message,
         ], $message);
+    }
+
+    /** The organisation as the community cards show it (logo, colours, its page); else its name. */
+    private function card(Organisation $organisation): array
+    {
+        $cards = PublicOrganisations::class;
+        $card = class_exists($cards) ? $cards::card($organisation) : ['uid' => $organisation->uid, 'name' => $organisation->name];
+        unset($card['member']);
+
+        return $card;
     }
 
     /** @return array{status: string, may_apply: bool, reason: ?string} */

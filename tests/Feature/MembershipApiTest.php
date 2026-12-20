@@ -9,6 +9,7 @@ use Iquesters\Commerce\Models\Order;
 use Iquesters\Commerce\Models\Product;
 use Iquesters\Community\Enums\Module;
 use Iquesters\Community\Models\Membership;
+use Iquesters\Community\Models\MembershipPeriod;
 use Iquesters\Community\Services\Membership\MembershipService;
 use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Tests\TestCase;
@@ -121,6 +122,49 @@ class MembershipApiTest extends TestCase
         $this->postJson(self::API.$organisation->uid, ['donation_choice' => 'none'] + self::PERSON)->assertOk()
             ->assertJsonPath('response_schema.data.order_uid', $orderUid);
         $this->assertSame('300.00', (string) Order::query()->where('uid', $orderUid)->value('total'));
+    }
+
+    public function test_my_communities_lists_where_they_stand_and_how_long_each_is_good_for(): void
+    {
+        $this->travelTo('2027-03-10 10:00:00');
+        $user = $this->makeUser('user');
+        $ttv = $this->makeOrganisation('TTV Alumni');
+        $chess = $this->makeOrganisation('Chess Circle');
+        $runners = $this->makeOrganisation('Runners');
+        $old = $this->makeOrganisation('Old School');
+        $refused = $this->makeOrganisation('Not In');
+        $product = Product::create(['organisation_id' => $ttv->id, 'name' => 'Membership 2027', 'type' => 'membership', 'kind' => 'virtual', 'price' => 300, 'currency' => 'INR',
+            'validity' => Product::VALIDITY_FIXED, 'valid_from' => '2027-01-01', 'valid_until' => '2027-12-31']);
+        $member = fn ($organisation, $status = Membership::STATUS_APPROVED) => Membership::create([
+            'organisation_id' => $organisation->id, 'user_id' => $user->id, 'status' => $status,
+            'decided_at' => $status === Membership::STATUS_APPROVED ? now() : null,
+        ]);
+        $period = fn ($membership, $from, $until, $productId = null) => MembershipPeriod::create([
+            'organisation_id' => $membership->organisation_id, 'membership_id' => $membership->id, 'user_id' => $user->id,
+            'product_id' => $productId, 'valid_from' => $from, 'valid_until' => $until, 'amount' => 300,
+        ]);
+        // This year's, and next year's bought already.
+        $paid = $member($ttv);
+        $period($paid, '2027-01-01', '2027-12-31', $product->id);
+        $period($paid, '2028-01-01', '2028-12-31', $product->id);
+        $member($chess);
+        $member($runners, Membership::STATUS_APPLIED);
+        $period($member($old), '2026-01-01', '2026-12-31');
+        $member($refused, Membership::STATUS_REJECTED);
+
+        $this->getJson('/api/community/v1/me/memberships')->assertUnauthorized();
+        Sanctum::actingAs($user);
+        $items = collect($this->getJson('/api/community/v1/me/memberships')->assertOk()
+            ->json('response_schema.data.memberships'))->keyBy('organisation.name');
+
+        // Members first (by name), then the one being checked, then the ended one; not the refused one.
+        $this->assertSame(['Chess Circle', 'TTV Alumni', 'Runners', 'Old School'], $items->keys()->all());
+        $this->assertSame(['name' => 'Membership 2027', 'from' => '2027-01-01', 'until' => '2027-12-31', 'state' => 'active', 'days_left' => 296], $items['TTV Alumni']['validity']);
+        $this->assertSame('2028-12-31', $items['TTV Alumni']['next']['until']);
+        $this->assertSame($ttv->uid, $items['TTV Alumni']['organisation']['uid']);
+        $this->assertSame('no_end', $items['Chess Circle']['validity']['state']);
+        $this->assertSame(['under_review', null], [$items['Runners']['status'], $items['Runners']['validity']]);
+        $this->assertSame(['member', 'expired', '2026-12-31'], [$items['Old School']['status'], $items['Old School']['validity']['state'], $items['Old School']['validity']['until']]);
     }
 
     public function test_an_unknown_organisation_and_signed_out(): void

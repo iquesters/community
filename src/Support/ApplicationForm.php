@@ -5,8 +5,9 @@ namespace Iquesters\Community\Support;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Community\Models\ApplicationProof;
-use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Foundation\Support\Uid;
+use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Organisation\Support\OrganisationPolicies;
 
 /**
  * The membership application form, a form schema rendered by user-interface's
@@ -184,8 +185,8 @@ class ApplicationForm
             'label' => "I have read and agree to this organisation's Terms and conditions and Privacy policy",
             'type' => 'checkbox',
             'required' => true,
-        ] + ($organisation && class_exists(\Iquesters\Organisation\Support\OrganisationPolicies::class)
-            ? ['links' => \Iquesters\Organisation\Support\OrganisationPolicies::links($organisation)]
+        ] + ($organisation && class_exists(OrganisationPolicies::class)
+            ? ['links' => OrganisationPolicies::links($organisation)]
             : []);
 
         return [
@@ -198,7 +199,7 @@ class ApplicationForm
             // The page shows the outcome (status card); a toast on top would repeat it.
             'disableSnackbar' => true,
             // The mobile with its country code, checked for that country (as on event registration).
-            'fields' => MemberPhone::addCodeField($fields),
+            'fields' => MemberPhone::addCodeField($fields, own: true),
         ];
     }
 

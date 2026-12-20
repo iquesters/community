@@ -58,6 +58,22 @@ Approval status is separate from payment and validity, which come with membershi
 
 Web: `community.members.import.index | template | preview | store` (`/community/members/import`). API: see the [CHANGELOG](../../CHANGELOG.md). Both need `ensure.admin` (super-admin); organisation admins come with the tenant policy.
 
+## My communities (apps and the public website)
+
+`GET /api/community/v1/me/memberships` (Bearer token) answers `{member_label, memberships: [...]}`: every organisation the person belongs to or is joining; rejected ones are left out, and a platform admin gets none. Each item:
+
+| Key | What |
+|---|---|
+| `organisation` | As the public community cards (`PublicOrganisations::card`): `uid`, `name`, `tagline`, `summary`, `place`, `founded_year`, `logo_url`, `cover_url`, `colors`, `url` |
+| `status` | `member`, `under_review`, `to_pay`, `payment_checking`, `in_order` (the same words as below, from `Support\MembershipStanding`) |
+| `reason` | A line for anything but `member`, e.g. *The organisers are checking your application.* |
+| `order_uid` | To pay, being checked, or in another order: the order to open |
+| `since` | When they became a member (UTC, ISO 8601) |
+| `validity` | A member's, from `Support\MembershipValidity`: `{name, from, until, state, days_left}`. The paid period covering today, else the next one bought, else the last one that ended; `state` `active`, `upcoming`, `expired`, or `no_end` (no period: a free membership, or one the admins added). Dates are calendar days (`2027-12-31`). |
+| `next` | A period already bought while this one runs (same shape), else `null` |
+
+Order: one to pay first, then members, then the ones being checked, then ended memberships; by name within each.
+
 ## Joining from an app
 
 `GET /api/community/v1/me/membership/{organisation uid}` (Bearer token) answers `{organisation, member_label, status, may_apply, reason, paid, price, order_uid, changing, form: {fields, submit_label}, file_fields, values}`.

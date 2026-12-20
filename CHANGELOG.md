@@ -5,8 +5,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (review of #21, 19 Dec)
+- **Needs user-interface 2.11 and organisation 2.6** (`composer.json`): it uses what those releases add, so an older one is no longer accepted.
+- **Rolling the uid move back** also gives the *default organisation* setting its old uid back.
+
 ### Fixed (19 Dec)
 - **Old links (ULIDs) are converted only while this module's uid migration has run**: not before `migrate`, and not after a rollback, when a redirect to the new uid found nothing (foundation `Uid::acceptLegacyFor()` with the migration's name).
+
+### Added (19 Dec)
+- **My communities API**: `GET /api/community/v1/me/memberships` (Bearer token). Every organisation the person belongs to or is joining (rejected ones left out): the organisation as the community cards show it (logo, colours, its page), `status` (`member`, `under_review`, `to_pay`, `payment_checking`, `in_order`), `reason`, `order_uid`, `since` (UTC) and how long a membership is good for: `validity` from its paid periods (the one covering today, else the next one bought, else the last one that ended; `state` `active` / `upcoming` / `expired` / `no_end`, `days_left`) and `next` (a period already bought while one runs). One to pay first, then members, then the ones being checked, then ended ones. Shoz's *My communities* (app and website) shows it.
+- **The application form's own email and mobile get the phone box**: the country code in the mobile's box and *Verify* on the applicant's own email and mobile (`MemberPhone::addCodeField($fields, own: true)`; the form-engine keys `codeField` and `verify: "self"`).
+
+### Changed (19 Dec)
+- Where a person stands with an organisation is worked out in one place, `Support\MembershipStanding`, for the Membership API and My communities. `MembershipPurchase::openOrders()` lists every organisation they're joining in an order not paid yet.
 
 ### Added (18 Dec)
 - **A WhatsApp line for each membership message** (approved, application received, on hold, not approved, please pay), e.g. *Your membership of TTV Alumni Association is approved. Welcome!* with the membership page link; *Recommended* for *Membership approved*. Sent only where iquesters/notifications has WhatsApp set up and the organisation switched the message on (its Notification settings); the member's mobile is passed along (their account's, else the one they applied with).

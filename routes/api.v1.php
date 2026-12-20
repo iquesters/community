@@ -29,6 +29,7 @@ Route::middleware(['auth:sanctum', 'ensure.community.manager'])->group(function 
 
 // Joining an organisation from an app (its public page's Join as member): where they stand, the form, apply.
 Route::middleware('auth:sanctum')->prefix('me')->name('me.')->group(function () {
+    Route::get('memberships', [MembershipApiController::class, 'index'])->name('memberships');
     Route::get('membership/{uid}', [MembershipApiController::class, 'show'])->where('uid', Uid::PATTERN)->name('membership.show');
     Route::post('membership/{uid}', [MembershipApiController::class, 'apply'])->where('uid', Uid::PATTERN)->middleware('throttle:10,1')->name('membership.apply');
 });
