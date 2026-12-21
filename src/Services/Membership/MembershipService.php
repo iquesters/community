@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use Iquesters\Community\Models\ApplicationProof;
+use Iquesters\Community\Models\CommunityField;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Models\MembershipPeriod;
@@ -44,9 +45,12 @@ class MembershipService
     /** The user's latest membership of the organisation, if any. */
     public function current(Authenticatable $user, Organisation $organisation): ?Membership
     {
+        // An approved membership first (two accounts combined may both have one there:
+        // a newer application from the other account must not hide it), else the latest.
         return Membership::query()
             ->where('organisation_id', $organisation->id)
             ->where('user_id', $user->getAuthIdentifier())
+            ->orderByRaw('case when status = ? then 0 else 1 end', [Membership::STATUS_APPROVED])
             ->latest('id')
             ->first();
     }
@@ -193,15 +197,14 @@ class MembershipService
         // What they completed at the school (required), reported with the other fields.
         [$schoolRecords, $schoolErrors] = SchoolLevels::validate($organisation, (array) ($data['school_records'] ?? []));
 
-        $fields = DirectoryFields::all();
+        $fields = DirectoryFields::all($organisation);
         $input = [];
         foreach ($fields as $field) {
-            $value = $data[$field['id']] ?? null;
-            $input[$field['id']] = is_scalar($value) ? MemberValue::forField($field['id'], (string) $value) : null;
+            $input[$field['id']] = DirectoryFields::value($field, $data[$field['id']] ?? null);
         }
 
         $rules = [];
-        $attributes = ProofFields::attributes();
+        $attributes = ProofFields::attributes($organisation);
         foreach ($fields as $field) {
             $rules[$field['id']] = DirectoryFields::rulesFor($field);
             $attributes[$field['id']] = $field['label'];
@@ -214,7 +217,7 @@ class MembershipService
             $attributes[MemberPhone::CODE_FIELD] = 'Country code';
         }
 
-        $validator = Validator::make($input + ['proof' => $proofs], $rules + ProofFields::rules(), [], $attributes);
+        $validator = Validator::make($input + ['proof' => $proofs], $rules + ProofFields::rules($organisation), [], $attributes);
         $validator->after(function ($validator) use ($schoolErrors) {
             foreach ($schoolErrors as $key => $message) {
                 $validator->errors()->add($key, $message);
@@ -365,7 +368,7 @@ class MembershipService
 
     private function storeProofs(Membership $membership, array $proofs): void
     {
-        foreach (ProofFields::all() as $field) {
+        foreach (ProofFields::all($membership->organisation) as $field) {
             $value = $proofs[$field['id']] ?? null;
 
             if ($field['kind'] === ApplicationProof::KIND_FILE) {
@@ -419,6 +422,9 @@ class MembershipService
         $have = $record->schoolRecords()->pluck('level')->all();
         SchoolLevels::attach($record, collect((array) ($membership->application_data['school_records'] ?? []))
             ->reject(fn ($r) => in_array($r['level'] ?? null, $have, true))->values()->all(), auth()->id());
+        // So are answers to the organisation's own questions the record has none for.
+        $answered = array_keys(array_filter($record->metaValues(), fn ($value) => trim((string) $value) !== ''));
+        $this->copyAnswers($membership, $record, $answered, (int) (auth()->id() ?? 0));
 
         return $record;
     }
@@ -438,15 +444,39 @@ class MembershipService
             'updated_by' => $adminId,
         ]);
 
-        foreach (DirectoryFields::all() as $field) {
+        $copied = [];
+        foreach (DirectoryFields::all($membership->organisation) as $field) {
+            $copied[] = $field['id'];
             $value = $data[$field['id']] ?? null;
             if ($field['meta'] && $value !== null && $value !== '') {
                 $record->setMetaValue($field['id'], (string) $value, $adminId);
             }
         }
+        // Answers to the organisation's questions hidden since they applied are kept too.
+        $this->copyAnswers($membership, $record, $copied, $adminId);
         SchoolLevels::attach($record, (array) ($data['school_records'] ?? []), $adminId);
 
         return $record;
+    }
+
+    /**
+     * The application's answers to the organisation's own questions (hidden ones too) on the
+     * member record.
+     *
+     * @param  string[]  $except  questions left as the record has them
+     */
+    private function copyAnswers(Membership $membership, MemberRecord $record, array $except, int $by): void
+    {
+        $data = (array) $membership->application_data;
+        $keys = CommunityField::query()
+            ->where('organisation_id', (int) $membership->organisation_id)
+            ->whereNotIn('key', $except)->pluck('key');
+        foreach ($keys as $key) {
+            $value = $data[$key] ?? null;
+            if (is_scalar($value) && trim((string) $value) !== '') {
+                $record->setMetaValue($key, (string) $value, $by);
+            }
+        }
     }
 
     /** Approved: the user also gets the member role (conf member_role); their other roles stay. */

@@ -4,8 +4,8 @@ namespace Iquesters\Community\Support;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Foundation\Support\Uid;
 
 /**
  * Form schemas for school records and levels (community:seed and saving the
@@ -83,7 +83,8 @@ class SchoolForms
             'submitButtonLabel' => 'Save school records',
             'defaultFieldSize' => 12,
             'modes' => ['view' => ['allowDelete' => false], 'edit' => ['allowDelete' => false]],
-            'fields' => [array_merge($school, ['label' => 'What they completed at this school'])],
+            // An administrator may clear them all (no row required here).
+            'fields' => [array_merge($school, ['label' => 'What they completed at this school', 'required' => false])],
         ];
     }
 
@@ -95,7 +96,7 @@ class SchoolForms
 
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
-            'uid' => $existing->uid ?? (string) Str::ulid(),
+            'uid' => $existing->uid ?? Uid::make(),
             'name' => $name,
             'description' => "Community module form ({$slug}); community:seed rebuilds it",
             'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),

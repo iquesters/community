@@ -3,12 +3,14 @@
 namespace Iquesters\Community\Tests\Feature;
 
 use Iquesters\Commerce\Models\Order;
+use Iquesters\Commerce\Models\OrderLine;
 use Iquesters\Commerce\Models\Product;
 use Iquesters\Commerce\Services\OrderService;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Models\MembershipPeriod;
 use Iquesters\Community\Support\AutoMembership;
+use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Community\Tests\TestCase;
 use Iquesters\Organisation\Models\Organisation;
 
@@ -168,6 +170,32 @@ class OrderMembershipsTest extends TestCase
 
         $this->assertSame(1, Membership::query()->count());
         $this->assertSame([$membership->id, $membership->id], MembershipPeriod::query()->pluck('membership_id')->all());
+    }
+
+    public function test_only_their_own_unpaid_lines_are_loaded(): void
+    {
+        $organisation = $this->makeOrganisation();
+        $user = $this->makeUser();
+        $user->forceFill(['email' => 'Rahul@Example.test'])->save();
+        $product = $this->membershipProduct($organisation);
+        $order = fn (array $meta) => app(OrderService::class)->create($organisation, ['name' => 'A'], [['product' => $product, 'meta' => $meta]]);
+        // Other people's, theirs by account, and theirs on a guest's line (by email, any letters).
+        foreach (range(1, 4) as $i) {
+            $order(['user_id' => $user->id + $i, 'email' => "other{$i}@example.test"]);
+        }
+        $order(['email' => null]);
+        $mine = $order(['user_id' => $user->id]);
+        $guest = $order(['email' => 'RAHUL@example.test']);
+
+        $loaded = [];
+        OrderLine::retrieved(function (OrderLine $line) use (&$loaded) { $loaded[] = $line->order_id; });
+        $open = MembershipPurchase::openOrders($user);
+        $this->assertSame([$guest->id, $mine->id], $loaded);
+        $this->assertSame([$organisation->id => $guest->id], $open->map(fn ($o) => $o['order']->id)->all());
+
+        // Without an email, by account only.
+        $user->forceFill(['email' => null]);
+        $this->assertSame($mine->id, MembershipPurchase::inOpenOrder($user, $organisation)['order']->id);
     }
 
     public function test_an_alumnus_guest_without_an_account_is_linked_when_they_sign_in(): void

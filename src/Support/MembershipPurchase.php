@@ -3,6 +3,7 @@
 namespace Iquesters\Community\Support;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Collection;
 use Iquesters\Community\Models\MembershipPeriod;
 use Iquesters\Organisation\Models\Organisation;
 
@@ -109,28 +110,51 @@ class MembershipPurchase
      */
     public static function inOpenOrder(Authenticatable $user, ?Organisation $organisation = null): ?array
     {
+        $line = self::openLines($user, $organisation)->first();
+
+        return $line ? ['order' => $line->order, 'line' => $line] : null;
+    }
+
+    /**
+     * Every organisation they're joining in an order that isn't paid yet, the latest line
+     * for each (My communities lists those too).
+     *
+     * @return Collection<int, array{order: object, line: object}> by organisation id
+     */
+    public static function openOrders(Authenticatable $user): Collection
+    {
+        return self::openLines($user, null)
+            ->unique(fn ($line) => (int) $line->order->organisation_id)
+            ->mapWithKeys(fn ($line) => [(int) $line->order->organisation_id => ['order' => $line->order, 'line' => $line]]);
+    }
+
+    /** Their membership lines in orders not paid yet, the latest first. */
+    private static function openLines(Authenticatable $user, ?Organisation $organisation): Collection
+    {
         if (! self::available()) {
-            return null;
+            return collect();
         }
         $lineClass = self::LINE;
         $userId = (int) $user->getAuthIdentifier();
         $email = mb_strtolower(trim((string) ($user->email ?? '')));
 
-        $line = $lineClass::query()
+        // Only theirs are loaded (the platform may have thousands not paid yet); checked again below.
+        return $lineClass::query()
             ->where('product_type', 'membership')
+            ->where(fn ($q) => $q->where('meta->user_id', $userId)
+                ->when($email !== '', fn ($q) => $q->orWhereRaw('lower('.$q->getQuery()->getGrammar()->wrap('meta->email').') = ?', [$email])))
             ->whereHas('order', fn ($q) => $q->whereIn('status', ['awaiting_payment', 'under_review', 'rejected'])
                 ->when($organisation, fn ($q) => $q->where('organisation_id', $organisation->id)))
             ->with('order.organisation')
             ->latest('id')
             ->get()
-            ->first(function ($line) use ($userId, $email) {
+            ->filter(function ($line) use ($userId, $email) {
                 $meta = (array) $line->meta;
 
                 return ((int) ($meta['user_id'] ?? 0) === $userId)
                     || ($email !== '' && mb_strtolower((string) ($meta['email'] ?? '')) === $email);
-            });
-
-        return $line ? ['order' => $line->order, 'line' => $line] : null;
+            })
+            ->values();
     }
 
     public static function available(): bool

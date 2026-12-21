@@ -11,6 +11,8 @@
 
 use Illuminate\Support\Facades\Route;
 use Iquesters\Community\Http\Controllers\Api\MemberImportApiController;
+use Iquesters\Community\Http\Controllers\Api\MembershipApiController;
+use Iquesters\Foundation\Support\Uid;
 
 // Super-admins and organisation admins, limited to their organisations.
 Route::middleware(['auth:sanctum', 'ensure.community.manager'])->group(function () {
@@ -20,7 +22,14 @@ Route::middleware(['auth:sanctum', 'ensure.community.manager'])->group(function 
     Route::prefix('member-records/import')->name('member-records.import.')->group(function () {
         Route::post('preview', [MemberImportApiController::class, 'preview'])->name('preview');
         Route::post('{token}', [MemberImportApiController::class, 'import'])
-            ->where('token', '[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{26}')
+            ->where('token', Uid::PATTERN)
             ->name('store');
     });
+});
+
+// Joining an organisation from an app (its public page's Join as member): where they stand, the form, apply.
+Route::middleware('auth:sanctum')->prefix('me')->name('me.')->group(function () {
+    Route::get('memberships', [MembershipApiController::class, 'index'])->name('memberships');
+    Route::get('membership/{uid}', [MembershipApiController::class, 'show'])->where('uid', Uid::PATTERN)->name('membership.show');
+    Route::post('membership/{uid}', [MembershipApiController::class, 'apply'])->where('uid', Uid::PATTERN)->middleware('throttle:10,1')->name('membership.apply');
 });

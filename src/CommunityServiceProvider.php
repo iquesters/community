@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community;
 
+use Iquesters\Foundation\Support\PublicSite;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Event;
@@ -34,15 +35,27 @@ class CommunityServiceProvider extends BaseServiceProvider
     {
         parent::boot();
 
+        // Uids are UUIDv7 now (foundation Support\Uid): old links with their ULIDs still work.
+        \Iquesters\Foundation\Support\Uid::acceptLegacyFor('Iquesters\\Community\\Http\\Controllers', '2026_12_09_000002_community_uids_to_uuid7');
+
+        // Deleting or merging accounts (foundation AccountLifecycle): entries kept as "Deleted user", or moved.
+        \Iquesters\Community\Support\AccountData::register();
+
         // Its messages (membership approved), when notifications is installed.
         \Iquesters\Community\Support\CommunityNotifications::register();
 
         // The pay page's "Change membership" (payment's OrderChangeLinks): the form again, filled in.
         if (class_exists(\Iquesters\Payment\Support\OrderChangeLinks::class)) {
             \Iquesters\Payment\Support\OrderChangeLinks::register(\Iquesters\Community\Support\MembershipPurchase::REF_TYPE, fn ($order) => $order->organisation
-                ? route('community.membership', ['organisation' => $order->organisation->uid, 'change' => 1])
+                ? PublicSite::route('community.membership', ['organisation' => $order->organisation->uid, 'change' => 1])
                 : null, 'Change membership');
         }
+
+        // The organisation's own forms (Start hosting, profile) ask what kind of community it is.
+        \Iquesters\Community\Support\CommunityCategories::registerQuestion();
+
+        // Setting organisation_menu: Members, Applications and Membership form in the Organisation menu.
+        \Iquesters\Community\Support\OrganisationMenuItems::register();
 
         // The organisation's public page (/o/{uid}): Join as member, or where they stand.
         if (class_exists(\Iquesters\Organisation\Support\PublicPage::class)) {

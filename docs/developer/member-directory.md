@@ -21,6 +21,17 @@ Model names follow Laravel: singular class, plural table.
 
 The seeder creates the form once from `directory_preset` (`DirectoryPresets`), then leaves it to the admins. After changing the form's fields, run `php artisan community:seed`: it writes the meta fields onto the `member_records` entity (`DirectoryFields::syncEntity()`), which the entity API needs to save them.
 
+### An organisation's own questions (Membership form)
+
+An organisation that chose its kind of community (`CommunityCategories::of($organisation)`, organisation meta `community_category`) asks its own questions instead: `DirectoryFields::all($organisation)` returns `name`, `email`, `phone`, then its active `community_fields` rows in `sort` order (`key` is the meta key; `type` one of `CommunityField::TYPES`). Without a kind, `all($organisation)` is the same as `all()`.
+
+- The organisation module's forms ask it too: `CommunityCategories::registerQuestion()` (community's service provider) adds it to `OrganisationQuestions` — required on Start hosting for a community, on the profile and the super-admins' organisation form. Its save calls `apply()` only when the kind changes.
+- `CommunityCategories::all()` lists the kinds and the questions each starts with; `apply($organisation, $key)` adds them (answered questions of the previous kind are hidden, unanswered ones deleted, admins' own kept) and rebuilds the organisation's forms.
+- `DirectoryFields::definition($field)` draws a question for the form engine: `checkboxes` is a `checkbox` with `options` (its value a list), `yesno` a single `checkbox`.
+- `DirectoryFields::value($field, $value)` is what is saved: several ticks joined with ", ", a ticked yes/no as "Yes". `MemberDetailsController::formValues()` turns them back for the form.
+- `CommunityCategories::hasSchoolRecords()`: school records (and the app's proof questions, `ProofFields::all($organisation)`) only for a school alumni association, or an organisation without a kind.
+- Callers with an organisation pass it: the application (`ApplicationForm::schema`, `MembershipApplication::submit`, `MembershipService`), the member's details, the member home, the event registration's membership details (`EventMembershipDetails::fields()` is empty for other kinds). Bulk upload, matching and the directory form still use the app's directory fields.
+
 ## Matching
 
 `MemberMatcher::find($organisationId, $data)` returns existing records that match any key of `match_keys`, with the keys each matched on. Values are compared case-insensitively; emails lower-case and phones as digits (`MemberValue`).
@@ -46,3 +57,25 @@ Approval status is separate from payment and validity, which come with membershi
 2. `import($token, $userId, 'skip'|'update')` creates the valid rows in one transaction. `existing` rows are skipped, or updated (only cells with a value) when exactly one record matches. The token can be used once.
 
 Web: `community.members.import.index | template | preview | store` (`/community/members/import`). API: see the [CHANGELOG](../../CHANGELOG.md). Both need `ensure.admin` (super-admin); organisation admins come with the tenant policy.
+
+## My communities (apps and the public website)
+
+`GET /api/community/v1/me/memberships` (Bearer token) answers `{member_label, memberships: [...]}`: every organisation the person belongs to or is joining; rejected ones are left out, and a platform admin gets none. Each item:
+
+| Key | What |
+|---|---|
+| `organisation` | As the public community cards (`PublicOrganisations::card`): `uid`, `name`, `tagline`, `summary`, `place`, `founded_year`, `logo_url`, `cover_url`, `colors`, `url` |
+| `status` | `member`, `under_review`, `to_pay`, `payment_checking`, `in_order` (the same words as below, from `Support\MembershipStanding`) |
+| `reason` | A line for anything but `member`, e.g. *The organisers are checking your application.* |
+| `order_uid` | To pay, being checked, or in another order: the order to open |
+| `since` | When they became a member (UTC, ISO 8601) |
+| `validity` | A member's, from `Support\MembershipValidity`: `{name, from, until, state, days_left}`. The paid period covering today, else the next one bought, else the last one that ended; `state` `active`, `upcoming`, `expired`, or `no_end` (no period: a free membership, or one the admins added). Dates are calendar days (`2027-12-31`). |
+| `next` | A period already bought while this one runs (same shape), else `null` |
+
+Order: one to pay first, then members, then the ones being checked, then ended memberships; by name within each.
+
+## Joining from an app
+
+`GET /api/community/v1/me/membership/{organisation uid}` (Bearer token) answers `{organisation, member_label, status, may_apply, reason, paid, price, order_uid, changing, form: {fields, submit_label}, file_fields, values}`.
+`status`: `none`, `member`, `under_review` (the admins are checking it; on hold: `may_apply` to send it again), `to_pay` (a paid one waiting for payment; `changing` while it may still change), `payment_checking`, `in_order` (being paid with something else, e.g. an event registration), `rejected` (may apply afresh).
+`POST` the same path with the form (multipart when a proof is a file) applies: `{status, order_uid, to_pay, message}`; pay `order_uid` with the payment API. 422 with `errors` by field (`proof__{id}`, `accept_terms`, `donation`…). The website's Membership page and the API both use `Support\MembershipApplication`.

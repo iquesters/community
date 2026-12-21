@@ -3,24 +3,30 @@
 namespace Iquesters\Community\Database\Seeders;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\ApplicationTable;
 use Iquesters\Community\Support\CommunityForms;
+use Iquesters\Community\Support\FieldForms;
 use Iquesters\Community\Support\DecisionForm;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\DirectoryPresets;
 use Iquesters\Community\Support\DirectoryTable;
+use Iquesters\Community\Support\OrganisationMenuItems;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\SchoolForms;
 use Iquesters\Foundation\Database\Seeders\BaseSeeder;
-use Iquesters\Foundation\Models\Module;
 use Iquesters\Organisation\Models\Organisation;
 use Spatie\Permission\Models\Role;
+use Iquesters\Foundation\Support\Uid;
 
 class CommunitySeeder extends BaseSeeder
 {
-    protected string $moduleName = 'community';
+    public const MODULE_NAME = 'community';
+
+    /** Member records (the admins' list of who belongs). */
+    public const MEMBER_TABLE = 'community-member-table';
+
+    protected string $moduleName = self::MODULE_NAME;
 
     protected string $description = 'community module: member directory, approval, plans and tags';
 
@@ -53,7 +59,7 @@ class CommunitySeeder extends BaseSeeder
                 'label' => 'Member records',
                 'permission' => self::MANAGE_PERMISSION,
                 'table_schema' => [
-                    'slug' => 'community-member-table',
+                    'slug' => self::MEMBER_TABLE,
                     'name' => 'Member records',
                     'description' => self::MEMBER_TABLE_DESCRIPTION,
                     'schema' => [
@@ -97,6 +103,14 @@ class CommunitySeeder extends BaseSeeder
                 'permission' => self::MANAGE_PERMISSION,
             ],
             [
+                // The organisation's kind of community and its own questions.
+                'key' => 'membership-form',
+                'icon' => 'fas fa-list-check',
+                'label' => 'Membership form',
+                'route' => 'community.membership-form.index',
+                'permission' => self::MANAGE_PERMISSION,
+            ],
+            [
                 'icon' => 'fas fa-file-import',
                 'label' => 'Bulk upload',
                 'route' => 'community.members.import.index',
@@ -120,7 +134,10 @@ class CommunitySeeder extends BaseSeeder
     /** Members table record sections (also written onto an existing table by seedCustom). */
     public const MEMBER_RECORD_SECTIONS = [
         ['form' => 'community-member-record', 'mode' => 'view', 'title' => 'Details'],
-        ['html' => '/community/members/{uid}/school', 'title' => 'At school'],
+        // Only where its kind of community keeps them (a school's alumni, or no kind chosen).
+        ['html' => '/community/members/{uid}/school', 'title' => 'At school', 'when' => ['school_records' => '1']],
+        // The organisation's own questions (Membership form), when it chose its kind of community.
+        ['html' => '/community/members/{uid}/answers', 'title' => 'Answers', 'when' => ['own_questions' => '1']],
     ];
 
     /** Who sees the Community module at all (organisation admins use the "admin" role). */
@@ -224,8 +241,17 @@ class CommunitySeeder extends BaseSeeder
         ApplicationForm::sync();
         CommunityForms::syncAll();
         SchoolForms::syncAll();
+        // Membership form: the kind of community, its questions' forms and table.
+        FieldForms::syncAll();
+        // The organisation's forms (Start hosting, profile, organisation) ask the kind too.
+        if (class_exists(\Iquesters\Organisation\Support\OrganisationQuestions::class)) {
+            \Iquesters\Organisation\Support\OrganisationQuestions::syncForms();
+        }
         $this->syncMemberTableSections();
         DecisionForm::sync();
+        // Setting organisation_menu: who sees the Community menu, and the Organisation menu with
+        // Members, Applications and Membership form (their tables exist by now) or without them.
+        OrganisationMenuItems::apply();
         $this->relaxDefaultedColumns();
     }
 
@@ -263,7 +289,7 @@ class CommunitySeeder extends BaseSeeder
             ]);
         }
 
-        $row = DB::table('table_schemas')->where('slug', 'community-member-table')->first(['id', 'schema']);
+        $row = DB::table('table_schemas')->where('slug', self::MEMBER_TABLE)->first(['id', 'schema']);
         $schema = $row ? json_decode((string) $row->schema, true) : null;
         if (! is_array($schema)) {
             return;
@@ -295,10 +321,8 @@ class CommunitySeeder extends BaseSeeder
         $roles['super-admin']->revokePermissionTo(self::USE_PERMISSION);
         $roles['super-admin']->givePermissionTo(self::DIRECTORY_PERMISSION);
 
-        $module = Module::where('name', $this->moduleName)->first();
-        if ($module) {
-            $module->assignRoles(collect($roles)->pluck('id')->all());
-        }
+        // Who sees the Community menu: MODULE_ROLES, or nobody with the setting
+        // organisation_menu (OrganisationMenuItems::apply(), at the end of seedCustom()).
     }
 
     /**
@@ -313,7 +337,7 @@ class CommunitySeeder extends BaseSeeder
 
         $name = trim((string) DirectoryFields::conf()->default_organisation_name) ?: 'iq-test-org';
         Organisation::create([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'name' => $name,
             'description' => "Default organisation of {$name} (created by community:seed)",
             'status' => 'active',
@@ -342,7 +366,7 @@ class CommunitySeeder extends BaseSeeder
         $preset = (string) DirectoryFields::conf()->directory_preset;
 
         DB::table('form_schemas')->insert([
-            'uid' => (string) Str::ulid(),
+            'uid' => Uid::make(),
             'slug' => $slug,
             'name' => 'Member record',
             'description' => "Member directory fields ({$preset} preset)",

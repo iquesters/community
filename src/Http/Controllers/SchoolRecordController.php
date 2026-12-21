@@ -12,6 +12,8 @@ use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\MemberSchoolRecord;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\CommunityAccess;
+use Iquesters\Community\Support\CommunityCategories;
+use Iquesters\Community\Support\OrganisationMenuItems;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\SchoolForms;
 use Iquesters\Community\Support\SchoolLevels;
@@ -27,6 +29,8 @@ class SchoolRecordController extends Controller
 {
     use Loggable;
 
+    private const NOT_A_SCHOOL = 'School levels are for a school alumni association (set under Membership form).';
+
     /** Record section of the Members table: what they completed at the school, and a link to edit it. */
     public function section(Request $request, string $uid): View
     {
@@ -41,6 +45,8 @@ class SchoolRecordController extends Controller
     public function edit(Request $request, string $uid): View
     {
         $record = $this->record($request, $uid);
+        // Not asked in this kind of community: no form to change them.
+        abort_unless(CommunityCategories::hasSchoolRecords($record->organisation), 404);
         $slug = SchoolForms::recordsSlug($record->organisation);
         if (! DB::table('form_schemas')->where('slug', $slug)->exists()) {
             SchoolForms::syncRecords($record->organisation);
@@ -57,6 +63,11 @@ class SchoolRecordController extends Controller
     public function update(Request $request, string $uid): JsonResponse
     {
         $record = $this->record($request, $uid);
+        // Its kind of community doesn't keep school records (they read as none here): refused,
+        // so the ones saved before the kind changed stay as they are.
+        if (! CommunityCategories::hasSchoolRecords($record->organisation)) {
+            return response()->json(['success' => false, 'message' => "This community doesn't keep school records, so they can't be changed here."], 422);
+        }
         [$rows, $errors] = SchoolLevels::validate($record->organisation, (array) $request->input('school_records', []), false);
         if ($errors !== []) {
             return response()->json(['success' => false, 'message' => 'Please check the highlighted rows.', 'errors' => array_map(fn ($m) => [$m], $errors)], 422);
@@ -77,10 +88,18 @@ class SchoolRecordController extends Controller
     {
         $ids = CommunityAccess::manageableOrganisationIds($request->user());
         $context = OrganisationResolver::context();
-        $organisation = $context && in_array((int) $context->id, $ids, true)
-            ? $context
-            : Organisation::query()->whereIn('id', $ids)->orderBy('name')->first();
-        abort_unless($organisation, 404, 'Create an organisation first.');
+        if (OrganisationMenuItems::on()) {
+            // Organisations of many kinds: school levels are a school alumni association's.
+            $organisation = $context && in_array((int) $context->id, $ids, true) && CommunityCategories::isSchool($context)
+                ? $context
+                : Organisation::query()->whereIn('id', $ids)->orderBy('name')->get()->first(fn (Organisation $o) => CommunityCategories::isSchool($o));
+            abort_unless($organisation, 404, self::NOT_A_SCHOOL);
+        } else {
+            $organisation = $context && in_array((int) $context->id, $ids, true)
+                ? $context
+                : Organisation::query()->whereIn('id', $ids)->orderBy('name')->first();
+            abort_unless($organisation, 404, 'Create an organisation first.');
+        }
 
         return redirect()->route('community.school-levels.edit', $organisation->uid);
     }
@@ -91,7 +110,8 @@ class SchoolRecordController extends Controller
 
         return view('community::members.school-levels', [
             'organisation' => $organisation,
-            'organisations' => Organisation::query()->whereIn('id', CommunityAccess::manageableOrganisationIds($request->user()))->orderBy('name')->get(['uid', 'name']),
+            'organisations' => Organisation::query()->whereIn('id', CommunityAccess::manageableOrganisationIds($request->user()))->orderBy('name')->get()
+                ->filter(fn (Organisation $o) => ! OrganisationMenuItems::on() || CommunityCategories::isSchool($o))->values(),
             'formId' => SchoolForms::LEVELS,
             'formData' => ['uid' => $organisation->uid, 'levels' => SchoolLevels::for($organisation), 'first_year' => SchoolLevels::firstYear($organisation)],
             'ownLevels' => $organisation->getMetaValue(SchoolLevels::META) !== null,
@@ -154,6 +174,8 @@ class SchoolRecordController extends Controller
     {
         $organisation = Organisation::query()->where('uid', $uid)->firstOrFail();
         abort_unless(CommunityAccess::canManageOrganisation($request->user(), (int) $organisation->id), 404);
+        // With the Organisation menu (organisations of many kinds): a school alumni association's only.
+        abort_if(OrganisationMenuItems::on() && ! CommunityCategories::isSchool($organisation), 404, self::NOT_A_SCHOOL);
 
         return $organisation;
     }
