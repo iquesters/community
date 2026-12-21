@@ -138,8 +138,11 @@ class MembershipPurchase
         $userId = (int) $user->getAuthIdentifier();
         $email = mb_strtolower(trim((string) ($user->email ?? '')));
 
+        // Only theirs are loaded (the platform may have thousands not paid yet); checked again below.
         return $lineClass::query()
             ->where('product_type', 'membership')
+            ->where(fn ($q) => $q->where('meta->user_id', $userId)
+                ->when($email !== '', fn ($q) => $q->orWhereRaw('lower('.$q->getQuery()->getGrammar()->wrap('meta->email').') = ?', [$email])))
             ->whereHas('order', fn ($q) => $q->whereIn('status', ['awaiting_payment', 'under_review', 'rejected'])
                 ->when($organisation, fn ($q) => $q->where('organisation_id', $organisation->id)))
             ->with('order.organisation')

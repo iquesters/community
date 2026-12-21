@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed (review, 21 Dec)
 - **Approving with an existing record keeps the answers to the organisation's own questions** (`MembershipService::linkRecord()`): they were copied only onto a new record, so on one from a bulk upload the *Answers* section was empty and an answered question could be deleted. What the record has already stays as it is.
+- **My communities loads only the person's own unpaid membership orders** (`MembershipPurchase::openLines()`): it read every unpaid one on the platform and looked for theirs afterwards.
 
 ### Fixed (review of #21, 19 Dec)
 - **Needs user-interface 2.11 and organisation 2.6** (`composer.json`): it uses what those releases add, so an older one is no longer accepted.
