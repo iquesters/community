@@ -122,6 +122,25 @@ class MembershipFormTest extends TestCase
         $this->actingAs($this->adminOf($club))->get("/community/members/{$record->uid}/answers")->assertOk()->assertSee('Emergency contact name')->assertSee('5K, 10K');
     }
 
+    public function test_approving_with_an_existing_record_keeps_the_answers(): void
+    {
+        $club = $this->makeOrganisation('Salt Lake Runners');
+        CommunityCategories::apply($club, 'sports');
+        $record = MemberRecord::create(['organisation_id' => $club->id, 'name' => 'Ann Roy', 'email' => 'ann@example.test', 'source' => 'bulk_upload']);
+        $record->setMetaValue('tshirt_size', 'L');
+        $record->setMetaValue('emergency_phone', '');
+        $membership = Membership::create([
+            'organisation_id' => $club->id, 'user_id' => $this->makeUser('user')->id, 'status' => Membership::STATUS_APPLIED,
+            'application_data' => self::PERSON + ['emergency_contact' => 'Raj Roy', 'emergency_phone' => '9800000002', 'tshirt_size' => 'M'],
+        ]);
+
+        app(MembershipService::class)->approve($membership, $this->adminOf($club)->id, $record->uid);
+        $this->assertSame($record->id, (int) $membership->fresh()->member_record_id);
+        // The answers it had none for; its own T-shirt size stays.
+        $this->assertSame(['Raj Roy', '9800000002', 'L'], array_map($record->getMetaValue(...), ['emergency_contact', 'emergency_phone', 'tshirt_size']));
+        $this->assertSame(['emergency_contact' => 1], CommunityCategories::answeredCounts($club, ['emergency_contact']));
+    }
+
     public function test_answered_questions_are_hidden_not_removed_and_survive_a_new_kind(): void
     {
         $club = $this->makeOrganisation('Lake Club');
