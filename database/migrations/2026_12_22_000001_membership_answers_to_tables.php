@@ -3,8 +3,11 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Iquesters\Foundation\Database\SchemaHardening;
+use Iquesters\Foundation\Support\Author;
 
 /**
  * No JSON in memberships (team rule: entity tables have normal columns only, a list its own
@@ -57,15 +60,17 @@ return new class extends Migration
         if (! Schema::hasColumn('memberships', 'application_data')) {
             return;
         }
-        Schema::table('memberships', function (Blueprint $table) {
+        SchemaHardening::addColumns('memberships', function (Blueprint $table) {
             $table->string('applicant_name')->nullable()->after('status');
             $table->string('applicant_email')->nullable()->after('applicant_name');
             $table->string('applicant_phone', 40)->nullable()->after('applicant_email');
             // Which version of the organisation's terms they agreed to, and when (UTC).
             $table->string('terms_version', 64)->nullable()->after('applicant_phone');
             $table->timestamp('terms_accepted_at')->nullable()->after('terms_version');
-            $table->index(['organisation_id', 'applicant_name']);
         });
+        if (! Schema::hasIndex('memberships', ['organisation_id', 'applicant_name'])) {
+            Schema::table('memberships', fn (Blueprint $table) => $table->index(['organisation_id', 'applicant_name']));
+        }
         foreach (DB::table('memberships')->whereNotNull('application_data')->orderBy('id')->get(['id', 'application_data']) as $membership) {
             $this->convert($membership);
         }
@@ -80,22 +85,27 @@ return new class extends Migration
             return;
         }
         $terms = is_array($data['_terms'] ?? null) ? $data['_terms'] : [];
-        $at = $terms['accepted_at'] ?? null;
+        $at = is_string($terms['accepted_at'] ?? null) ? strtotime($terms['accepted_at']) : false;
+        // A whole number the column can hold, else empty.
+        $number = fn (mixed $value, int $max) => is_numeric($value) && $value >= 0 && $value <= $max ? (int) $value : null;
         DB::table('memberships')->where('id', $membership->id)->update([
             'applicant_name' => self::text($data['name'] ?? null, 255),
             'applicant_email' => self::text($data['email'] ?? null, 255),
             'applicant_phone' => self::text($data['phone'] ?? null, 40),
             'terms_version' => self::text($terms['version'] ?? null, 64),
-            'terms_accepted_at' => $at ? \Illuminate\Support\Carbon::parse($at)->utc()->format('Y-m-d H:i:s') : null,
+            'terms_accepted_at' => $at ? gmdate('Y-m-d H:i:s', $at) : null,
         ]);
+        // Again after a stop halfway: its rows once.
+        DB::table('membership_school_records')->where('membership_id', $membership->id)->delete();
+        DB::table('membership_metas')->where('ref_parent', $membership->id)->delete();
         $now = now();
         foreach (array_values(array_filter((array) ($data['school_records'] ?? []), 'is_array')) as $position => $row) {
             DB::table('membership_school_records')->insert([
                 'membership_id' => $membership->id,
                 'position' => $position,
                 'level' => self::text($row['level'] ?? null, 32),
-                'year' => is_numeric($row['year'] ?? null) ? (int) $row['year'] : null,
-                'class_left' => is_numeric($row['class_left'] ?? null) ? (int) $row['class_left'] : null,
+                'year' => $number($row['year'] ?? null, 65535),
+                'class_left' => $number($row['class_left'] ?? null, 255),
                 'stream' => self::text($row['stream'] ?? null, 64),
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -113,6 +123,7 @@ return new class extends Migration
                 'status' => 'active',
                 'created_at' => $now,
                 'updated_at' => $now,
+                ...Author::system(),
             ]);
         }
     }
@@ -135,7 +146,7 @@ return new class extends Migration
             $data = array_filter(['name' => $m->applicant_name, 'email' => $m->applicant_email, 'phone' => $m->applicant_phone], fn ($v) => $v !== null)
                 + Arr::undot($metas)
                 + ($schools ? ['school_records' => $schools] : [])
-                + ($m->terms_version !== null ? ['_terms' => ['version' => $m->terms_version, 'accepted_at' => $m->terms_accepted_at ? \Illuminate\Support\Carbon::parse($m->terms_accepted_at, 'UTC')->toIso8601String() : null]] : []);
+                + ($m->terms_version !== null ? ['_terms' => ['version' => $m->terms_version, 'accepted_at' => $m->terms_accepted_at ? Carbon::parse($m->terms_accepted_at, 'UTC')->toIso8601String() : null]] : []);
             if ($data !== []) {
                 DB::table('memberships')->where('id', $m->id)->update(['application_data' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
             }
