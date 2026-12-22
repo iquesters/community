@@ -10,6 +10,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Iquesters\Foundation\System\Traits\HasMetas;
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Foundation\Support\Uid;
@@ -174,7 +175,7 @@ class Membership extends Model
         $this->pendingAnswers = null;
         DB::transaction(function () use ($metas, $schools) {
             $this->metas()->delete();
-            $by = auth()->id();
+            $by = Author::current();
             foreach ($metas as $key => $value) {
                 $this->metas()->create(['meta_key' => $key, 'meta_value' => $value, 'status' => 'active', 'created_by' => $by, 'updated_by' => $by]);
             }

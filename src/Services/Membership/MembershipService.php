@@ -427,13 +427,13 @@ class MembershipService
 
         // The school's data stays as it is; only the login is linked, and levels the
         // record doesn't have yet are added from the application (e.g. their ISC year).
-        $record->update(['user_id' => $membership->user_id, 'updated_by' => auth()->id()]);
+        $record->update(['user_id' => $membership->user_id, 'updated_by' => Author::current()]);
         $have = $record->schoolRecords()->pluck('level')->all();
         SchoolLevels::attach($record, collect((array) ($membership->application_data['school_records'] ?? []))
-            ->reject(fn ($r) => in_array($r['level'] ?? null, $have, true))->values()->all(), auth()->id());
+            ->reject(fn ($r) => in_array($r['level'] ?? null, $have, true))->values()->all(), Author::current());
         // So are answers to the organisation's own questions the record has none for.
         $answered = array_keys(array_filter($record->metaValues(), fn ($value) => trim((string) $value) !== ''));
-        $this->copyAnswers($membership, $record, $answered, auth()->id());
+        $this->copyAnswers($membership, $record, $answered, Author::current());
 
         return $record;
     }

@@ -58,7 +58,7 @@ class ApplicationAdminController extends Controller
     {
         $offset = max(0, (int) $request->query('offset', 0));
         $length = min(100, max(1, (int) $request->query('length', 25)));
-        $query = $this->scoped($request)->with(['organisation:id,name', 'user:id,name,email']);
+        $query = $this->scoped($request)->with(['organisation:id,name', 'user:id,name,email', 'metas', 'schoolRecords']);
 
         $status = (string) $request->query('status', '');
         if (in_array($status, Membership::STATUSES, true)) {
