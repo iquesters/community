@@ -32,7 +32,7 @@ class StoppedMigrationsTest extends TestCase
         $school = DB::table('membership_school_records')->where('membership_id', $odd)->first();
         $this->assertSame([null, null], [$school->year, $school->class_left]);
 
-        $migration->down();
+        $this->stopAndRunAgain($migration, '/^update `memberships`/', 'down');
         $answers['_terms']['accepted_at'] = '2026-12-01T04:30:00+00:00';
         $this->assertEquals($answers, json_decode(DB::table('memberships')->where('id', $id)->value('application_data'), true));
         $migration->up();

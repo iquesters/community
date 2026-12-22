@@ -2,9 +2,6 @@
 
 namespace Iquesters\Community\Services\Membership;
 
-use Iquesters\Foundation\Activity\ActivityLog;
-use Iquesters\Foundation\Support\Author;
-use Iquesters\Community\Support\CommunityNotifications;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\UploadedFile;
@@ -19,12 +16,15 @@ use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Models\MembershipPeriod;
 use Iquesters\Community\Models\MembershipStatusHistory;
+use Iquesters\Community\Support\CommunityNotifications;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\MemberMatcher;
 use Iquesters\Community\Support\MemberPhone;
 use Iquesters\Community\Support\MemberValue;
 use Iquesters\Community\Support\ProofFields;
 use Iquesters\Community\Support\SchoolLevels;
+use Iquesters\Foundation\Activity\ActivityLog;
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\Organisation\Models\Organisation;
@@ -157,7 +157,7 @@ class MembershipService
 
         DB::transaction(function () use ($membership, $adminId, $linkRecordUid, $note) {
             $record = $linkRecordUid
-                ? $this->linkRecord($membership, $linkRecordUid)
+                ? $this->linkRecord($membership, $linkRecordUid, $adminId)
                 : $this->createRecord($membership, $adminId);
 
             $membership->update(['member_record_id' => $record->id]);
@@ -410,8 +410,10 @@ class MembershipService
         }
     }
 
-    private function linkRecord(Membership $membership, string $uid): MemberRecord
+    private function linkRecord(Membership $membership, string $uid, ?int $adminId): MemberRecord
     {
+        // Paid online, nobody approving: the system, also when the buyer is signed in.
+        $by = $adminId ?? Author::SYSTEM;
         $record = MemberRecord::query()
             ->where('uid', $uid)
             ->where('status', '!=', 'deleted')
@@ -427,13 +429,13 @@ class MembershipService
 
         // The school's data stays as it is; only the login is linked, and levels the
         // record doesn't have yet are added from the application (e.g. their ISC year).
-        $record->update(['user_id' => $membership->user_id, 'updated_by' => Author::current()]);
+        $record->update(['user_id' => $membership->user_id, 'updated_by' => $by]);
         $have = $record->schoolRecords()->pluck('level')->all();
         SchoolLevels::attach($record, collect((array) ($membership->application_data['school_records'] ?? []))
-            ->reject(fn ($r) => in_array($r['level'] ?? null, $have, true))->values()->all(), Author::current());
+            ->reject(fn ($r) => in_array($r['level'] ?? null, $have, true))->values()->all(), $by);
         // So are answers to the organisation's own questions the record has none for.
         $answered = array_keys(array_filter($record->metaValues(), fn ($value) => trim((string) $value) !== ''));
-        $this->copyAnswers($membership, $record, $answered, Author::current());
+        $this->copyAnswers($membership, $record, $answered, $by);
 
         return $record;
     }

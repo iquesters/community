@@ -133,13 +133,20 @@ return new class extends Migration
         return is_scalar($value) && trim((string) $value) !== '' ? mb_substr((string) $value, 0, $max) : null;
     }
 
+    /** Can run again after it stopped halfway: the new columns and tables go only when the JSON is complete. */
     public function down(): void
     {
-        if (Schema::hasColumn('memberships', 'application_data') || ! Schema::hasColumn('memberships', 'applicant_name')) {
-            return;
+        if (Schema::hasColumn('memberships', 'applicant_name')) {
+            $this->rebuildAnswers();
         }
-        Schema::table('memberships', fn (Blueprint $table) => $table->json('application_data')->nullable()->after('status'));
-        foreach (DB::table('memberships')->orderBy('id')->get() as $m) {
+        Schema::dropIfExists('membership_school_records');
+        Schema::dropIfExists('membership_metas');
+    }
+
+    private function rebuildAnswers(): void
+    {
+        SchemaHardening::addColumns('memberships', fn (Blueprint $table) => $table->json('application_data')->nullable()->after('status'));
+        foreach (DB::table('memberships')->lazyById(500) as $m) {
             $metas = DB::table('membership_metas')->where('ref_parent', $m->id)->where('status', 'active')->pluck('meta_value', 'meta_key')->all();
             $schools = DB::table('membership_school_records')->where('membership_id', $m->id)->orderBy('position')->get()
                 ->map(fn ($r) => ['level' => $r->level, 'year' => $r->year === null ? null : (int) $r->year, 'class_left' => $r->class_left === null ? null : (int) $r->class_left, 'stream' => $r->stream])->all();
@@ -151,11 +158,9 @@ return new class extends Migration
                 DB::table('memberships')->where('id', $m->id)->update(['application_data' => json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
             }
         }
-        Schema::table('memberships', function (Blueprint $table) {
-            $table->dropIndex(['organisation_id', 'applicant_name']);
-            $table->dropColumn(['applicant_name', 'applicant_email', 'applicant_phone', 'terms_version', 'terms_accepted_at']);
-        });
-        Schema::dropIfExists('membership_school_records');
-        Schema::dropIfExists('membership_metas');
+        if (Schema::hasIndex('memberships', ['organisation_id', 'applicant_name'])) {
+            Schema::table('memberships', fn (Blueprint $table) => $table->dropIndex(['organisation_id', 'applicant_name']));
+        }
+        Schema::table('memberships', fn (Blueprint $table) => $table->dropColumn(['applicant_name', 'applicant_email', 'applicant_phone', 'terms_version', 'terms_accepted_at']));
     }
 };
