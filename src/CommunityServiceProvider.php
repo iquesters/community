@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community;
 
+use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Support\PublicSite;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Verified;
@@ -40,6 +41,26 @@ class CommunityServiceProvider extends BaseServiceProvider
 
         // Deleting or merging accounts (foundation AccountLifecycle): entries kept as "Deleted user", or moved.
         \Iquesters\Community\Support\AccountData::register();
+
+        // Its actions in the activity log, in words.
+        ActivityLog::actions('community', [
+            'membership_applied' => 'Applied for membership',
+            'membership_approved' => 'Approved a membership',
+            'membership_held' => 'Asked an applicant for more',
+            'membership_rejected' => 'Refused a membership',
+            'membership_matched' => 'Became a member: matched the records',
+            'record_created' => 'Added a member record',
+            'record_changed' => 'Changed a member record',
+            'members_imported' => 'Uploaded members',
+            'question_created' => 'Added a membership question',
+            'question_changed' => 'Changed a membership question',
+            'question_deleted' => 'Deleted a membership question',
+            'school_records_changed' => 'Changed a member\'s school records',
+            'school_levels_changed' => 'Changed the school levels',
+        ]);
+
+        // The forms of one organisation (application, details, school records, pay): built when opened.
+        \Iquesters\Community\Support\CommunityForms::registerLive();
 
         // Its messages (membership approved), when notifications is installed.
         \Iquesters\Community\Support\CommunityNotifications::register();

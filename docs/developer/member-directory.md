@@ -26,10 +26,12 @@ The seeder creates the form once from `directory_preset` (`DirectoryPresets`), t
 An organisation that chose its kind of community (`CommunityCategories::of($organisation)`, organisation meta `community_category`) asks its own questions instead: `DirectoryFields::all($organisation)` returns `name`, `email`, `phone`, then its active `community_fields` rows in `sort` order (`key` is the meta key; `type` one of `CommunityField::TYPES`). Without a kind, `all($organisation)` is the same as `all()`.
 
 - The organisation module's forms ask it too: `CommunityCategories::registerQuestion()` (community's service provider) adds it to `OrganisationQuestions` — required on Start hosting for a community, on the profile and the super-admins' organisation form. Its save calls `apply()` only when the kind changes.
-- `CommunityCategories::all()` lists the kinds and the questions each starts with; `apply($organisation, $key)` adds them (answered questions of the previous kind are hidden, unanswered ones deleted, admins' own kept) and rebuilds the organisation's forms.
+- `CommunityCategories::all()` lists the kinds and the questions each starts with; `apply($organisation, $key)` adds them (answered questions of the previous kind are hidden, unanswered ones deleted, admins' own kept).
 - `DirectoryFields::definition($field)` draws a question for the form engine: `checkboxes` is a `checkbox` with `options` (its value a list), `yesno` a single `checkbox`.
 - `DirectoryFields::value($field, $value)` is what is saved: several ticks joined with ", ", a ticked yes/no as "Yes". `MemberDetailsController::formValues()` turns them back for the form.
 - `CommunityCategories::hasSchoolRecords()`: school records (and the app's proof questions, `ProofFields::all($organisation)`) only for a school alumni association, or an organisation without a kind.
+- An organisation's forms (application, a member's details, school records, *Pay membership* with a donation) are not saved: `CommunityForms::live()` builds them when they are opened, by the slug `{form}-{organisation uid}`, so nothing has to be rebuilt after a change. Only the shared ones are in `form_schemas`.
+- `GenderList`: the `gender` question with its usual choices takes them from master data (list `gender`); choices an administrator changed stay as they are.
 - Callers with an organisation pass it: the application (`ApplicationForm::schema`, `MembershipApplication::submit`, `MembershipService`), the member's details, the member home, the event registration's membership details (`EventMembershipDetails::fields()` is empty for other kinds). Bulk upload, matching and the directory form still use the app's directory fields.
 
 ## Matching
@@ -44,6 +46,8 @@ An organisation that chose its kind of community (`CommunityCategories::of($orga
 - `matches($membership)`: `MemberMatcher::find()` on the application, flagging records linked to another account.
 - `approve($membership, $adminId, ?$linkRecordUid, ?$note)`: links the account to the record (same organisation, not linked to someone else), or creates one from the application (source `registration`, values normalised, meta fields written).
 - `hold(...)` / `reject(...)` need a note, which the applicant sees.
+
+What the applicant entered is `$membership->application_data` (an array, as the forms send it), kept without JSON (team rule): name, email and mobile in `applicant_name`, `applicant_email`, `applicant_phone`; the terms they agreed to in `terms_version`, `terms_accepted_at` (UTC); the organisation's own questions in `membership_metas` (directory field id => answer); what they completed at the school in `membership_school_records`. Setting `application_data` replaces every answer; the rows are written when the membership is saved. The admin list searches and sorts by `applicant_name`.
 
 Moves allowed (`Membership::TRANSITIONS`): applied → on hold / approved / rejected; on hold → applied / approved / rejected. Each move adds a `membership_status_histories` row.
 

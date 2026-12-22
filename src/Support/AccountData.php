@@ -3,16 +3,18 @@
 namespace Iquesters\Community\Support;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Iquesters\Community\Models\ApplicationProof;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\MemberRecordMeta;
 use Iquesters\Community\Models\MemberSchoolRecord;
 use Iquesters\Community\Models\Membership;
+use Iquesters\Community\Models\MembershipMeta;
+use Iquesters\Community\Models\MembershipSchoolRecord;
 use Iquesters\Community\Models\MembershipPeriod;
 use Iquesters\Community\Services\Membership\MembershipService;
 use Iquesters\Foundation\Support\AccountLifecycle;
+use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\Organisation\Models\Organisation;
 
 /**
@@ -27,6 +29,8 @@ use Iquesters\Organisation\Models\Organisation;
  */
 final class AccountData
 {
+    use Loggable;
+
     public const DELETED_NAME = 'Deleted user';
 
     public static function register(): void
@@ -47,7 +51,10 @@ final class AccountData
         MemberSchoolRecord::query()->whereIn('member_record_id', $recordIds)->delete();
 
         $membershipIds = Membership::query()->where('user_id', $userId)->pluck('id');
-        Membership::query()->whereIn('id', $membershipIds)->update(['application_data' => null]);
+        // Everything they entered (as the application's JSON was emptied before): name, email, mobile, terms, answers, school history.
+        Membership::query()->whereIn('id', $membershipIds)->update(['applicant_name' => null, 'applicant_email' => null, 'applicant_phone' => null, 'terms_version' => null, 'terms_accepted_at' => null]);
+        MembershipMeta::query()->whereIn('ref_parent', $membershipIds)->delete();
+        MembershipSchoolRecord::query()->whereIn('membership_id', $membershipIds)->delete();
         $files = [];
         foreach (ApplicationProof::query()->whereIn('membership_id', $membershipIds)->get() as $proof) {
             if ($proof->file_path) {
@@ -73,7 +80,7 @@ final class AccountData
                 $removed = false;
             }
             if (! $removed && Storage::disk(MembershipService::PROOF_DISK)->exists($path)) {
-                Log::warning('A deleted account\'s proof file was not removed: remove it by hand', ['proof' => $proofId, 'path' => $path]);
+                static::logWarning('A deleted account\'s proof file was not removed: remove it by hand', ['proof' => $proofId, 'path' => $path]);
             }
         }
     }
@@ -89,7 +96,7 @@ final class AccountData
             ->unique()->filter();
         foreach (Organisation::query()->whereIn('id', $both)->get() as $organisation) {
             $notes[] = "Both accounts were members of {$organisation->name}: both entries are kept, for its admin to tidy up.";
-            Log::info('Merged accounts were both members of an organisation', ['organisation_id' => $organisation->id, 'from' => $from, 'to' => $to]);
+            static::logInfo('Merged accounts were both members of an organisation', ['organisation_id' => $organisation->id, 'from' => $from, 'to' => $to]);
         }
 
         MemberRecord::query()->where('user_id', $from)->update(['user_id' => $to]);

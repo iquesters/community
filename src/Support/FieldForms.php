@@ -2,12 +2,13 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Community\Models\CommunityField;
 use Iquesters\Foundation\Support\Uid;
+use Iquesters\Foundation\System\Traits\Loggable;
 
 /**
  * Membership form (org-admins): the forms and the table for an organisation's
@@ -19,6 +20,8 @@ use Iquesters\Foundation\Support\Uid;
  */
 class FieldForms
 {
+    use Loggable;
+
     public const CATEGORY = 'community-category';
 
     public const ADD = 'community-field-add';
@@ -95,6 +98,7 @@ class FieldForms
     {
         return [
             'entity' => 'community_fields',
+            'history' => true,
             'data_url' => '/community/membership-form/fields',
             'dt-options' => [
                 'columns' => [
@@ -118,7 +122,7 @@ class FieldForms
         // then change it (QA-018). An unknown type is shown as a short answer, and logged.
         $type = array_key_exists((string) $field->type, CommunityField::TYPES) ? $field->type : 'text';
         if ($type !== $field->type) {
-            Log::warning('community.field_unknown_type', ['field' => $field->uid, 'type' => $field->type]);
+            static::logWarning('community.field_unknown_type', ['field' => $field->uid, 'type' => $field->type]);
         }
 
         return [
@@ -152,6 +156,7 @@ class FieldForms
         $row = DB::table('table_schemas')->where('slug', self::TABLE)->first();
         if (! $row) {
             DB::table('table_schemas')->insert([
+                ...Author::system(),
                 'uid' => Uid::make(), 'slug' => self::TABLE, 'name' => 'Membership questions',
                 'description' => "An organisation's own membership questions", 'schema' => $schema,
                 'status' => 'active', 'created_at' => now(), 'updated_at' => now(),
@@ -170,6 +175,7 @@ class FieldForms
         }
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
+            ...Author::system(),
             'uid' => $existing->uid ?? Uid::make(),
             'name' => $name,
             'description' => "Community module form ({$slug}); community:seed rebuilds it",

@@ -2,6 +2,8 @@
 
 namespace Iquesters\Community\Services\Membership;
 
+use Iquesters\Foundation\Activity\ActivityLog;
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Community\Support\CommunityNotifications;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Filesystem\FilesystemAdapter;
@@ -102,6 +104,7 @@ class MembershipService
         });
 
         static::logInfo('Membership application sent', ['membership' => $membership->uid, 'user_id' => $userId]);
+        ActivityLog::record('community.membership_applied', $membership, [], null, $userId);
         CommunityNotifications::applied($membership->fresh());
 
         return $membership->fresh();
@@ -148,7 +151,7 @@ class MembershipService
      *
      * @throws \DomainException
      */
-    public function approve(Membership $membership, int $adminId, ?string $linkRecordUid = null, ?string $note = null): Membership
+    public function approve(Membership $membership, ?int $adminId, ?string $linkRecordUid = null, ?string $note = null): Membership
     {
         $this->assertCanMove($membership, Membership::STATUS_APPROVED);
 
@@ -165,6 +168,8 @@ class MembershipService
         });
 
         static::logInfo('Membership approved', ['membership' => $membership->uid, 'admin_id' => $adminId, 'linked' => (bool) $linkRecordUid]);
+        // No admin: an online payment approved it.
+        ActivityLog::record('community.membership_approved', $membership, ['linked_to_a_record' => (bool) $linkRecordUid], null, $adminId ?? Author::SYSTEM);
         CommunityNotifications::approved($membership->fresh());
 
         return $membership->fresh();
@@ -175,6 +180,7 @@ class MembershipService
     {
         $this->assertCanMove($membership, Membership::STATUS_ON_HOLD);
         DB::transaction(fn () => $this->decide($membership, Membership::STATUS_ON_HOLD, $note, $adminId));
+        ActivityLog::record('community.membership_held', $membership, [], null, $adminId);
         CommunityNotifications::onHold($membership->fresh(), $note);
 
         return $membership->fresh();
@@ -186,6 +192,7 @@ class MembershipService
         DB::transaction(fn () => $this->decide($membership, Membership::STATUS_REJECTED, $note, $adminId));
 
         static::logInfo('Membership rejected', ['membership' => $membership->uid, 'admin_id' => $adminId]);
+        ActivityLog::record('community.membership_rejected', $membership, [], null, $adminId);
         CommunityNotifications::rejected($membership->fresh(), $note);
 
         return $membership->fresh();
@@ -277,6 +284,7 @@ class MembershipService
 
         if ($membership) {
             static::logInfo('Membership approved from a matching record', ['membership' => $membership->uid, 'user_id' => $userId]);
+            ActivityLog::record('community.membership_matched', $membership, [], null, $userId);
         }
 
         return $membership;
@@ -287,11 +295,12 @@ class MembershipService
      * application, else a new one from what they entered; approved when
      * $approve (the event's "together" setting), linking the school's record of
      * them when exactly one unlinked record has their email. Already a member:
-     * that membership, unchanged.
+     * that membership, unchanged. $adminId: who confirmed the payment; null (System) when
+     * it was paid online and nobody did.
      *
      * @param  array{name?: ?string, email?: ?string, phone?: ?string, gender?: ?string}  $person
      */
-    public function fromPayment(Authenticatable $user, Organisation $organisation, array $person, bool $approve, int $adminId, string $note): Membership
+    public function fromPayment(Authenticatable $user, Organisation $organisation, array $person, bool $approve, ?int $adminId, string $note): Membership
     {
         $current = $this->current($user, $organisation);
         if ($current && $current->status === Membership::STATUS_APPROVED) {
@@ -325,7 +334,7 @@ class MembershipService
             $membership = $this->approve($membership, $adminId, $record?->uid, $note);
             $gender = $person['gender'] ?? null;
             if ($gender && $membership->memberRecord && ! $membership->memberRecord->getMetaValue('gender')) {
-                $membership->memberRecord->setMetaValue('gender', $gender, $adminId);
+                $membership->memberRecord->setMetaValue('gender', $gender, $adminId ?? Author::SYSTEM);
             }
 
             return $membership;
@@ -418,18 +427,18 @@ class MembershipService
 
         // The school's data stays as it is; only the login is linked, and levels the
         // record doesn't have yet are added from the application (e.g. their ISC year).
-        $record->update(['user_id' => $membership->user_id, 'updated_by' => auth()->id() ?? 0]);
+        $record->update(['user_id' => $membership->user_id, 'updated_by' => auth()->id()]);
         $have = $record->schoolRecords()->pluck('level')->all();
         SchoolLevels::attach($record, collect((array) ($membership->application_data['school_records'] ?? []))
             ->reject(fn ($r) => in_array($r['level'] ?? null, $have, true))->values()->all(), auth()->id());
         // So are answers to the organisation's own questions the record has none for.
         $answered = array_keys(array_filter($record->metaValues(), fn ($value) => trim((string) $value) !== ''));
-        $this->copyAnswers($membership, $record, $answered, (int) (auth()->id() ?? 0));
+        $this->copyAnswers($membership, $record, $answered, auth()->id());
 
         return $record;
     }
 
-    private function createRecord(Membership $membership, int $adminId): MemberRecord
+    private function createRecord(Membership $membership, ?int $adminId): MemberRecord
     {
         $data = (array) $membership->application_data;
         $record = MemberRecord::create([
@@ -440,8 +449,8 @@ class MembershipService
             'phone' => MemberValue::phone($data['phone'] ?? null),
             'source' => MemberRecord::SOURCE_REGISTRATION,
             'status' => 'active',
-            'created_by' => $adminId,
-            'updated_by' => $adminId,
+            'created_by' => $adminId ?? Author::SYSTEM,
+            'updated_by' => $adminId ?? Author::SYSTEM,
         ]);
 
         $copied = [];
@@ -449,12 +458,12 @@ class MembershipService
             $copied[] = $field['id'];
             $value = $data[$field['id']] ?? null;
             if ($field['meta'] && $value !== null && $value !== '') {
-                $record->setMetaValue($field['id'], (string) $value, $adminId);
+                $record->setMetaValue($field['id'], (string) $value, $adminId ?? Author::SYSTEM);
             }
         }
         // Answers to the organisation's questions hidden since they applied are kept too.
         $this->copyAnswers($membership, $record, $copied, $adminId);
-        SchoolLevels::attach($record, (array) ($data['school_records'] ?? []), $adminId);
+        SchoolLevels::attach($record, (array) ($data['school_records'] ?? []), $adminId ?? Author::SYSTEM);
 
         return $record;
     }
@@ -465,7 +474,7 @@ class MembershipService
      *
      * @param  string[]  $except  questions left as the record has them
      */
-    private function copyAnswers(Membership $membership, MemberRecord $record, array $except, int $by): void
+    private function copyAnswers(Membership $membership, MemberRecord $record, array $except, ?int $by): void
     {
         $data = (array) $membership->application_data;
         $keys = CommunityField::query()
@@ -474,7 +483,7 @@ class MembershipService
         foreach ($keys as $key) {
             $value = $data[$key] ?? null;
             if (is_scalar($value) && trim((string) $value) !== '') {
-                $record->setMetaValue($key, (string) $value, $by);
+                $record->setMetaValue($key, (string) $value, $by ?? Author::SYSTEM);
             }
         }
     }
@@ -524,25 +533,25 @@ class MembershipService
         }
     }
 
-    private function decide(Membership $membership, string $status, ?string $note, int $adminId): void
+    private function decide(Membership $membership, string $status, ?string $note, ?int $adminId): void
     {
         $membership->update([
             'decision_note' => $note,
             'decided_by' => $adminId,
             'decided_at' => now(),
-            'updated_by' => $adminId,
+            'updated_by' => $adminId ?? Author::SYSTEM,
         ]);
         $this->move($membership, $status, $note, $adminId);
     }
 
-    private function move(Membership $membership, string $status, ?string $note, int $userId): void
+    private function move(Membership $membership, string $status, ?string $note, ?int $userId): void
     {
         $from = $membership->status;
         $membership->update(['status' => $status]);
         $this->history($membership, $from, $status, $note, $userId);
     }
 
-    private function history(Membership $membership, ?string $from, string $to, ?string $note, int $userId): void
+    private function history(Membership $membership, ?string $from, string $to, ?string $note, ?int $userId): void
     {
         MembershipStatusHistory::create([
             'membership_id' => $membership->id,

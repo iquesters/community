@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Community\Models\MemberRecord;
@@ -61,6 +62,8 @@ class AdminMemberships
                     'email' => MemberValue::email($user->email ?? null),
                     'phone' => MemberValue::phone($user->phone ?? null),
                     'source' => MemberRecord::SOURCE_ADMIN,
+                    'created_by' => Author::SYSTEM,
+                    'updated_by' => Author::SYSTEM,
                     'status' => 'active',
                 ]);
 
@@ -72,6 +75,8 @@ class AdminMemberships
                 'application_data' => ['name' => $record->name, 'email' => $record->email, 'phone' => $record->phone],
                 'decision_note' => self::NOTE,
                 'decided_at' => now(),
+                'created_by' => Author::SYSTEM,
+                'updated_by' => Author::SYSTEM,
             ]);
             MembershipStatusHistory::create([
                 'membership_id' => $membership->id,

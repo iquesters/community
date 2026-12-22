@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Foundation\Support\Uid;
@@ -51,6 +52,7 @@ class DirectoryTable
 
         $existing = DB::table('table_schemas')->where('slug', self::SLUG)->first(['uid', 'created_at']);
         DB::table('table_schemas')->updateOrInsert(['slug' => self::SLUG], [
+            ...Author::system(),
             'uid' => $existing->uid ?? Uid::make(),
             'name' => 'Directory',
             'description' => 'Approved members of your organisation: name, school years and what they chose to share. Contact details stay private.',

@@ -19,6 +19,14 @@ use Iquesters\Organisation\Models\Organisation;
  */
 class MemberImportTest extends TestCase
 {
+    private ?int $person = null;
+
+    /** The person importing: authors are real users. */
+    private function person(): int
+    {
+        return $this->person ??= (int) $this->makeUser()->id;
+    }
+
     private function service(): MemberImportService
     {
         return app(MemberImportService::class);
@@ -37,7 +45,7 @@ class MemberImportTest extends TestCase
             'Ann Roy,ann@example.test,,1962,B,again',
             'Someone,old@example.test,,1990,,',
             'No Batch,nb@example.test,,,,',
-        ]), $organisation, 1);
+        ]), $organisation, $this->person());
 
         $statuses = array_column($preview['rows'], 'status');
         $this->assertSame([
@@ -63,7 +71,7 @@ class MemberImportTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage('Full name');
 
-        $this->service()->preview($this->csv(['email,year', 'ann@example.test,1962']), null, 1);
+        $this->service()->preview($this->csv(['email,year', 'ann@example.test,1962']), null, $this->person());
     }
 
     public function test_import_creates_valid_rows_with_their_meta_fields(): void
@@ -73,15 +81,15 @@ class MemberImportTest extends TestCase
             'name;email;batch;roll_number',  // ";" and field ids work too
             'Ann Roy;ann@example.test;1962;12',
             'Bad;bad;1962;',
-        ]), $organisation, 7);
+        ]), $organisation, $this->person());
 
-        $result = $this->service()->import($preview['token'], 7);
+        $result = $this->service()->import($preview['token'], $this->person());
 
         $this->assertSame(['created' => 1, 'updated' => 0, 'skipped' => 0, 'failed' => 1], $result);
         $record = MemberRecord::where('email', 'ann@example.test')->firstOrFail();
         $this->assertSame($organisation->id, $record->organisation_id);
         $this->assertSame(MemberRecord::SOURCE_BULK_UPLOAD, $record->source);
-        $this->assertSame(7, (int) $record->created_by);
+        $this->assertSame($this->person(), (int) $record->created_by);
         $this->assertSame(['roll_number' => '12'], $record->metaValues());
         $this->assertSame('ICSE 1962', SchoolLevels::describe($organisation, $record->schoolRecords));
     }
@@ -93,25 +101,25 @@ class MemberImportTest extends TestCase
         SchoolLevels::attach($record, [['level' => 'icse', 'year' => 1962]]);
         $file = ['name,email,batch,section', 'Ann Roy,ann@example.test,1962,C'];
 
-        $skip = $this->service()->preview($this->csv($file), $organisation, 1);
-        $this->assertSame(['created' => 0, 'updated' => 0, 'skipped' => 1, 'failed' => 0], $this->service()->import($skip['token'], 1));
+        $skip = $this->service()->preview($this->csv($file), $organisation, $this->person());
+        $this->assertSame(['created' => 0, 'updated' => 0, 'skipped' => 1, 'failed' => 0], $this->service()->import($skip['token'], $this->person()));
         $this->assertNull($record->getMetaValue('section'));
 
-        $update = $this->service()->preview($this->csv($file), $organisation, 1);
-        $this->assertSame(1, $this->service()->import($update['token'], 1, MemberImportService::ON_DUPLICATE_UPDATE)['updated']);
+        $update = $this->service()->preview($this->csv($file), $organisation, $this->person());
+        $this->assertSame(1, $this->service()->import($update['token'], $this->person(), MemberImportService::ON_DUPLICATE_UPDATE)['updated']);
         $this->assertSame('C', $record->getMetaValue('section'));
         $this->assertSame(1, MemberRecord::count());
     }
 
     public function test_a_preview_belongs_to_its_user_and_is_used_once(): void
     {
-        $preview = $this->service()->preview($this->csv(['name,batch', 'Ann Roy,1962']), null, 1);
+        $preview = $this->service()->preview($this->csv(['name,batch', 'Ann Roy,1962']), null, $this->person());
 
         $this->assertNull($this->service()->stored($preview['token'], 2));
-        $this->service()->import($preview['token'], 1);
+        $this->service()->import($preview['token'], $this->person());
 
         $this->expectException(\InvalidArgumentException::class);
-        $this->service()->import($preview['token'], 1);
+        $this->service()->import($preview['token'], $this->person());
     }
 
     public function test_the_upload_pages_are_admin_only(): void
@@ -230,10 +238,10 @@ class MemberImportTest extends TestCase
         $organisation = $this->makeOrganisation();
 
         // The ICSE register first.
-        $icse = $this->service()->preview($this->csv(['Full name,Level,Year,Section', 'Ann Roy,ICSE,2003,A', 'Cid Das,Left,1998,']), $organisation, 1);
+        $icse = $this->service()->preview($this->csv(['Full name,Level,Year,Section', 'Ann Roy,ICSE,2003,A', 'Cid Das,Left,1998,']), $organisation, $this->person());
         $this->assertSame(MemberImportService::STATUS_ERROR, $icse['rows'][1]['status']); // "Left" needs the class
         $this->assertStringContainsString('class you left after', $icse['rows'][1]['errors'][0]);
-        $this->service()->import($icse['token'], 1);
+        $this->service()->import($icse['token'], $this->person());
 
         // Then the ISC register: Ann matches her ICSE record (same name, the other level two years apart).
         $isc = $this->service()->preview($this->csv([
@@ -241,14 +249,14 @@ class MemberImportTest extends TestCase
             'Ann Roy,ISC (Class 12),2005,Science,',
             'Ben Paul,isc,2003,,',          // ISC began in 2005
             'Cid Das,Left,1998,,8',
-        ]), $organisation, 1);
+        ]), $organisation, $this->person());
         $this->assertSame(MemberImportService::STATUS_EXISTING, $isc['rows'][0]['status']);
         $this->assertSame(['school+name'], $isc['rows'][0]['matches'][0]['keys']);
         $this->assertSame(MemberImportService::STATUS_ERROR, $isc['rows'][1]['status']);
         $this->assertStringContainsString('started in 2005', $isc['rows'][1]['errors'][0]);
         $this->assertSame(MemberImportService::STATUS_VALID, $isc['rows'][2]['status']);
 
-        $this->assertSame(['created' => 1, 'updated' => 1, 'skipped' => 0, 'failed' => 1], $this->service()->import($isc['token'], 1, MemberImportService::ON_DUPLICATE_UPDATE));
+        $this->assertSame(['created' => 1, 'updated' => 1, 'skipped' => 0, 'failed' => 1], $this->service()->import($isc['token'], $this->person(), MemberImportService::ON_DUPLICATE_UPDATE));
 
         $ann = MemberRecord::where('name', 'Ann Roy')->sole();
         $this->assertSame('ICSE 2003 · ISC 2005 (Science)', SchoolLevels::describe($organisation, $ann->schoolRecords));
@@ -257,7 +265,7 @@ class MemberImportTest extends TestCase
 
     public function test_an_unknown_level_is_an_error_and_the_template_has_the_school_columns(): void
     {
-        $preview = $this->service()->preview($this->csv(['name,level,year', 'Ann Roy,CBSE,2003']), $this->makeOrganisation(), 1);
+        $preview = $this->service()->preview($this->csv(['name,level,year', 'Ann Roy,CBSE,2003']), $this->makeOrganisation(), $this->person());
 
         $this->assertSame(MemberImportService::STATUS_ERROR, $preview['rows'][0]['status']);
         $this->assertStringContainsString("isn't one of this school's levels (ICSE, ISC, Left before finishing)", $preview['rows'][0]['errors'][0]);

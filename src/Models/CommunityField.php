@@ -5,6 +5,7 @@ namespace Iquesters\Community\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Iquesters\Community\Support\GenderList;
 use Iquesters\Foundation\Support\Uid;
 use Iquesters\Organisation\Models\Organisation;
 
@@ -75,6 +76,10 @@ class CommunityField extends Model
      */
     public function choiceLabels(): array
     {
+        // The usual gender choices: from master data, so an admin's change there shows here too.
+        if ($this->key === GenderList::FIELD && GenderList::isUsual($this->options)) {
+            return GenderList::choices();
+        }
         $choices = [];
         foreach ((array) $this->options as $option) {
             $value = trim((string) (is_array($option) ? ($option['value'] ?? '') : $option));

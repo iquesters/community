@@ -56,6 +56,34 @@ class AccountDataTest extends TestCase
         Storage::disk(MembershipService::PROOF_DISK)->assertMissing('proofs/asha.png');
     }
 
+    public function test_an_applications_answers_are_columns_metas_and_school_rows_and_deleting_empties_them(): void
+    {
+        $club = $this->makeOrganisation('Club');
+        $asha = $this->makeUser();
+        $membership = Membership::create(['organisation_id' => $club->id, 'user_id' => $asha->id, 'status' => Membership::STATUS_APPLIED, 'application_data' => [
+            'name' => 'Asha Roy', 'email' => 'asha@example.test', 'phone' => '+919800000001', 'section' => 'B', 'distances' => '5K, 10K',
+            'school_records' => [['level' => 'icse', 'year' => 2003, 'class_left' => null, 'stream' => null], ['level' => 'isc', 'year' => '2005', 'stream' => 'Science']],
+            '_terms' => ['version' => 'v3', 'accepted_at' => '2026-12-22T04:30:00+05:30'],
+        ]]);
+
+        // No JSON: the known answers are columns, the organisation's own questions metas, the school history rows.
+        $row = \Illuminate\Support\Facades\DB::table('memberships')->where('id', $membership->id)->first();
+        $this->assertSame(['Asha Roy', 'asha@example.test', '+919800000001', 'v3', '2026-12-21 23:00:00'],
+            [$row->applicant_name, $row->applicant_email, $row->applicant_phone, $row->terms_version, $row->terms_accepted_at]);
+        $this->assertSame(['distances' => '5K, 10K', 'section' => 'B'], \Iquesters\Community\Models\MembershipMeta::query()->where('ref_parent', $membership->id)->orderBy('meta_key')->pluck('meta_value', 'meta_key')->all());
+        $data = $membership->fresh()->application_data;
+        $this->assertSame([['level' => 'icse', 'year' => 2003, 'class_left' => null, 'stream' => null], ['level' => 'isc', 'year' => 2005, 'class_left' => null, 'stream' => 'Science']], $data['school_records']);
+        $this->assertSame(['version' => 'v3', 'accepted_at' => '2026-12-21T23:00:00+00:00'], $data['_terms']);
+
+        // Changed: every answer replaced (an answer left out is gone).
+        $membership->fresh()->update(['application_data' => ['name' => 'Asha Sen', 'section' => 'C']]);
+        $this->assertSame(['name' => 'Asha Sen', 'section' => 'C'], $membership->fresh()->application_data);
+
+        AccountLifecycle::erase($asha->id);
+        $this->assertNull($membership->fresh()->application_data);
+        $this->assertSame(0, \Iquesters\Community\Models\MembershipMeta::query()->count());
+    }
+
     public function test_after_merging_an_approved_membership_is_not_hidden_by_the_others_newer_one(): void
     {
         $club = $this->makeOrganisation('Club');

@@ -2,11 +2,13 @@
 
 namespace Iquesters\Community\Database\Seeders;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\ApplicationTable;
 use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Support\FieldForms;
+use Iquesters\Community\Support\GenderList;
 use Iquesters\Community\Support\DecisionForm;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\DirectoryPresets;
@@ -64,6 +66,7 @@ class CommunitySeeder extends BaseSeeder
                     'description' => self::MEMBER_TABLE_DESCRIPTION,
                     'schema' => [
                         'entity' => 'member_records',
+                        'history' => true,
                         // Rows from community (limited to the organisations managed): the generic entity API is super-admin only.
                         'data_url' => '/community/members/data',
                         'create' => ['form' => 'community-member-record', 'label' => 'Add member'],
@@ -215,11 +218,20 @@ class CommunitySeeder extends BaseSeeder
     ];
 
     protected array $entities = [
+        // Whose record each is ("person"): it is in what a person downloads about themselves.
         'member_records' => [
             'fields' => [],
             'meta_fields' => [],
             'metas' => [],
+            'person' => 'user_id',
+            'personal' => ['name', 'email', 'phone'],
         ],
+        'member_school_records' => ['table_name' => 'member_school_records', 'fields' => [], 'parent' => ['member_records', 'member_record_id'], 'api_writes' => false],
+        'memberships' => ['table_name' => 'memberships', 'fields' => [], 'person' => 'user_id', 'personal' => ['applicant_name', 'applicant_email', 'applicant_phone', 'decision_note'], 'parent' => ['organisations', 'organisation_id'], 'api_writes' => false],
+        'membership_school_records' => ['table_name' => 'membership_school_records', 'fields' => [], 'parent' => ['memberships', 'membership_id'], 'api_writes' => false],
+        'membership_status_histories' => ['table_name' => 'membership_status_histories', 'fields' => [], 'personal' => ['note'], 'parent' => ['memberships', 'membership_id'], 'api_writes' => false],
+        'application_proofs' => ['table_name' => 'application_proofs', 'fields' => [], 'personal' => ['value', 'file_path', 'original_name'], 'parent' => ['memberships', 'membership_id'], 'api_writes' => false],
+        'membership_periods' => ['table_name' => 'membership_periods', 'fields' => [], 'person' => 'user_id', 'personal' => ['name', 'email'], 'parent' => ['organisations', 'organisation_id'], 'api_writes' => false],
     ];
 
     protected function seedCustom(): void
@@ -234,10 +246,12 @@ class CommunitySeeder extends BaseSeeder
         $this->seedDefaultOrganisation();
         $this->seedDirectoryForm();
         $this->addGenderField();
+        $this->genderFromMasterData();
 
         // The entity API saves the directory's meta fields (batch, section…) only when listed on the entity.
         DirectoryFields::syncEntity();
-        // The application form follows the directory and proof settings: rebuilt on every seed.
+        // The shared application form follows the directory and proof settings: rebuilt on every seed
+        // (an organisation's own forms are built when they are opened).
         ApplicationForm::sync();
         CommunityForms::syncAll();
         SchoolForms::syncAll();
@@ -270,6 +284,25 @@ class CommunitySeeder extends BaseSeeder
             array_splice($schema['fields'], $at, 0, [DirectoryPresets::genderField()]);
         }
         $schema['_gender_added'] = true;
+        DB::table('form_schemas')->where('id', $form->id)->update([
+            'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'updated_at' => now(),
+        ]);
+    }
+
+    /** Existing installs: the directory form's gender field takes its choices from master data, unless an admin changed them. */
+    private function genderFromMasterData(): void
+    {
+        $form = DB::table('form_schemas')->where('slug', DirectoryFields::formSlug())->first(['id', 'schema']);
+        $schema = $form ? json_decode((string) $form->schema, true) : null;
+        if (! is_array($schema) || ! is_array($schema['fields'] ?? null)) {
+            return;
+        }
+        $fields = array_map(fn ($field) => is_array($field) ? GenderList::field($field) : $field, $schema['fields']);
+        if ($fields === $schema['fields']) {
+            return;
+        }
+        $schema['fields'] = $fields;
         DB::table('form_schemas')->where('id', $form->id)->update([
             'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'updated_at' => now(),
@@ -366,6 +399,7 @@ class CommunitySeeder extends BaseSeeder
         $preset = (string) DirectoryFields::conf()->directory_preset;
 
         DB::table('form_schemas')->insert([
+            ...Author::system(),
             'uid' => Uid::make(),
             'slug' => $slug,
             'name' => 'Member record',

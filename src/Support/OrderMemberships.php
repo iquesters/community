@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Commerce\Models\Order;
 use Iquesters\Community\Models\MemberRecord;
@@ -22,7 +23,8 @@ use Iquesters\Foundation\System\Traits\Loggable;
  *   (source event_registration); when they sign in with that verified email
  *   they become a member automatically and the period is theirs.
  *
- * Never fails the payment: errors are logged.
+ * Never fails the payment: errors are logged, and emailed to the people who look after the
+ * app (iquesters/notifications, setting alert_emails, when it is installed).
  */
 class OrderMemberships
 {
@@ -47,7 +49,22 @@ class OrderMemberships
                 self::line($order, $line);
             } catch (\Throwable $e) {
                 static::logError('Membership from a paid order failed', ['order' => $order->reference, 'line' => $line->id, 'error' => $e->getMessage()]);
+                self::alert($order, $line);
             }
+        }
+    }
+
+    /** They paid and have no membership: someone has to know, not only the log. */
+    private static function alert($order, $line): void
+    {
+        $alerts = 'Iquesters\\Notifications\\Support\\Alerts';
+        if (class_exists($alerts)) {
+            // The order's number, not its buyer: an alert carries no personal details.
+            $alerts::raise('community.paid-membership:'.$line->id, 'A paid membership was not created', [
+                'Order' => $order->reference,
+                'Organisation' => $order->organisation->name,
+                'What to do' => 'The payment is safe. Check the order and add the membership by hand.',
+            ]);
         }
     }
 
@@ -73,7 +90,8 @@ class OrderMemberships
         if (($order->source ?? null) === 'membership') {
             $approve = true;
         }
-        $adminId = (int) ($order->updated_by ?? 0);
+        // Paid online: nobody confirmed it, so no admin (System).
+        $adminId = $order->updated_by ? (int) $order->updated_by : null;
         $note = 'Paid: order '.$order->reference;
 
         $user = self::user($meta['user_id'] ?? null, $person['email'], $isRegistrant ? $order->user_id : null);
@@ -119,7 +137,7 @@ class OrderMemberships
     }
 
     /** The school's record of someone without an account (by email, else phone), or a new one. */
-    private static function record(int $organisationId, array $person, int $by): MemberRecord
+    private static function record(int $organisationId, array $person, ?int $by): MemberRecord
     {
         $base = fn () => MemberRecord::query()->where('organisation_id', $organisationId)->where('status', '!=', 'deleted');
         $record = ($person['email'] ? $base()->whereRaw('LOWER(email) = ?', [$person['email']])->first() : null)
@@ -133,12 +151,12 @@ class OrderMemberships
                 'phone' => $person['phone'],
                 'source' => MemberRecord::SOURCE_EVENT,
                 'status' => 'active',
-                'created_by' => $by,
-                'updated_by' => $by,
+                'created_by' => $by ?? Author::SYSTEM,
+                'updated_by' => $by ?? Author::SYSTEM,
             ]);
         }
         if ($person['gender'] && ! $record->getMetaValue('gender')) {
-            $record->setMetaValue('gender', $person['gender'], $by);
+            $record->setMetaValue('gender', $person['gender'], $by ?? Author::SYSTEM);
         }
 
         return $record;
@@ -147,8 +165,6 @@ class OrderMemberships
     /** "Male" / "male" → male. */
     private static function gender(?string $value): ?string
     {
-        $value = strtolower(trim((string) $value));
-
-        return in_array($value, ['male', 'female', 'other'], true) ? $value : null;
+        return GenderList::key($value);
     }
 }

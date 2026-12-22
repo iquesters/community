@@ -94,7 +94,6 @@ class MembershipFormTest extends TestCase
         CommunityCategories::apply($club, 'sports');
         CommunityField::create(['organisation_id' => $club->id, 'key' => 'distances', 'label' => 'Distances you run', 'type' => 'checkboxes', 'options' => ['5K', '10K', 'Half marathon'], 'required' => true, 'sort' => 100]);
         CommunityField::create(['organisation_id' => $club->id, 'key' => 'first_aid', 'label' => 'I know first aid', 'type' => 'yesno', 'sort' => 110]);
-        CommunityCategories::rebuildForms($club);
         $user = $this->makeUser('user');
         Sanctum::actingAs($user);
 
@@ -203,7 +202,6 @@ class MembershipFormTest extends TestCase
         CommunityCategories::apply($club, 'sports');
         CommunityField::create(['organisation_id' => $club->id, 'key' => 'distances', 'label' => 'Distances you run', 'type' => 'checkboxes', 'options' => ['5K', '10K'], 'sort' => 100]);
         CommunityField::create(['organisation_id' => $club->id, 'key' => 'first_aid', 'label' => 'I know first aid', 'type' => 'yesno', 'sort' => 110]);
-        CommunityCategories::rebuildForms($club);
         $user = $this->makeUser('user');
         Sanctum::actingAs($user);
         $answers = ['emergency_contact' => 'Raj Roy', 'emergency_phone' => '9800000002', 'tshirt_size' => 'M', 'distances' => ['5K', '10K'], 'first_aid' => true];

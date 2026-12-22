@@ -34,6 +34,7 @@ class CommunityCategories
     public const RESERVED = [
         'name', 'email', 'phone', 'phone_code', 'organisation_id', 'organisation_uid', 'user_id', 'details', 'school', 'school_records',
         'proof', 'consent', 'accept_terms', 'membership_offer', 'giving', 'donation_choice', 'donation', 'summary', 'uid', 'status', 'meta',
+        'ask_gender', 'save_gender',
     ];
 
     // Saved as male / female / other, as event registrations and the directory save it.
@@ -303,7 +304,6 @@ class CommunityCategories
         });
 
         static::logInfo('Kind of community chosen', ['organisation' => $organisation->uid, 'category' => $key]);
-        self::rebuildForms($organisation);
     }
 
     /** How many of the organisation's member records have an answer under a key. */
@@ -339,12 +339,11 @@ class CommunityCategories
             $counts[(string) $key] += (int) $answers;
         }
 
-        // Applications waiting for a decision: their answers are only in application_data.
+        // Applications waiting for a decision: their answers are only on the application.
         Membership::query()
             ->where('organisation_id', $organisation->id)
             ->whereIn('status', [Membership::STATUS_APPLIED, Membership::STATUS_ON_HOLD])
-            ->whereNotNull('application_data')
-            ->select(['id', 'application_data'])
+            ->with(['metas', 'schoolRecords'])
             ->lazyById(500)
             ->each(function (Membership $membership) use ($keys, &$counts) {
                 $data = (array) $membership->application_data;
@@ -374,12 +373,6 @@ class CommunityCategories
         }
 
         return $key;
-    }
-
-    /** The organisation's application and details forms follow its questions. */
-    public static function rebuildForms(Organisation $organisation): void
-    {
-        ApplicationForm::syncOne($organisation);
     }
 
     /**

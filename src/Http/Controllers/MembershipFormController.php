@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Http\Controllers;
 
+use Iquesters\Foundation\Activity\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -114,8 +115,8 @@ class MembershipFormController extends Controller
             'source' => CommunityField::SOURCE_CUSTOM,
             'created_by' => (int) $request->user()->id,
         ]);
-        CommunityCategories::rebuildForms($organisation);
         static::logInfo('Membership question added', ['organisation' => $organisation->uid, 'field' => $field->key]);
+        ActivityLog::record('community.question_created', $field, ['question' => $field->label]);
         session()->flash('success', "\"{$field->label}\" is on the form.");
 
         return response()->json(['success' => true, 'message' => 'Question added.', 'redirect_url' => route('community.membership-form.edit', $organisation->uid).'#questions'], 201);
@@ -126,7 +127,9 @@ class MembershipFormController extends Controller
     {
         [$field, $organisation] = $this->question($request, $uid);
         $field->update($this->validated($request, true, $field) + ['updated_by' => (int) $request->user()->id]);
-        CommunityCategories::rebuildForms($organisation);
+        if ($changed = array_values(array_diff(array_keys($field->getChanges()), ['updated_at', 'updated_by']))) {
+            ActivityLog::record('community.question_changed', $field, ['question' => $field->label, 'changed' => $changed]);
+        }
 
         return response()->json(['success' => true, 'message' => 'Question saved.', 'data' => FieldForms::row($field, CommunityCategories::answered($organisation, $field->key))]);
     }
@@ -141,7 +144,7 @@ class MembershipFormController extends Controller
             return response()->json(['success' => false, 'message' => $message], 422);
         }
         $field->delete();
-        CommunityCategories::rebuildForms($organisation);
+        ActivityLog::record('community.question_deleted', $field, ['question' => $field->label]);
 
         return response()->json(['success' => true, 'message' => 'Question removed.']);
     }
@@ -218,9 +221,11 @@ class MembershipFormController extends Controller
             if (count($choices) > 30) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['options' => 'At most 30 choices.']);
             }
-            // A choice kept as it was keeps its saved value (gender: "Male" stays male).
+            // A choice kept as it was keeps its saved value (gender: "Male" stays male); none changed:
+            // saved as they were, so the usual gender choices still come from master data.
             $values = array_flip($existing?->choiceLabels() ?? []);
-            $choices = array_map(fn ($label) => isset($values[$label]) && $values[$label] !== $label ? ['value' => (string) $values[$label], 'label' => $label] : $label, $choices);
+            $unchanged = $existing && $choices === array_map('strval', array_values($existing->choiceLabels()));
+            $choices = $unchanged ? $existing->options : array_map(fn ($label) => isset($values[$label]) && $values[$label] !== $label ? ['value' => (string) $values[$label], 'label' => $label] : $label, $choices);
         }
 
         return array_filter([

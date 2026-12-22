@@ -21,6 +21,7 @@ use Iquesters\Community\Support\ProofFields;
 use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Organisation\Support\PublicOrganisations;
+use Iquesters\UserInterface\Support\FormSchemaOptions;
 
 /**
  * Joining an organisation from an app (Bearer token): the website's Membership page, its
@@ -73,7 +74,8 @@ class MembershipApiController extends Controller
         if (! $self && in_array($status, ['none', 'rejected'], true)) {
             $reason = 'Joining is by invitation: please contact the organisers.';
         }
-        $schema = $mayApply ? ApplicationForm::schema($organisation) : null;
+        // The options of master data lists filled in (countries, gender), as the website's form gets them.
+        $schema = $mayApply ? FormSchemaOptions::expand(ApplicationForm::schema($organisation)) : null;
         $fileFields = $schema ? array_values(array_filter($schema['fields'], fn ($f) => ($f['type'] ?? null) === 'file')) : [];
 
         return ApiResponse::success($base + $this->state($status, $mayApply, $reason) + [

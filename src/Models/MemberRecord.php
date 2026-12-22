@@ -5,6 +5,7 @@ namespace Iquesters\Community\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Iquesters\Foundation\System\Traits\HasMetas;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Foundation\Support\Uid;
 
@@ -19,6 +20,8 @@ use Iquesters\Foundation\Support\Uid;
  */
 class MemberRecord extends Model
 {
+    use HasMetas;
+
     public const SOURCE_BULK_UPLOAD = 'bulk_upload';
 
     public const SOURCE_MANUAL = 'manual';
@@ -67,24 +70,5 @@ class MemberRecord extends Model
     public function organisation(): BelongsTo
     {
         return $this->belongsTo(Organisation::class);
-    }
-
-    public function getMetaValue(string $key): ?string
-    {
-        return $this->metas()->where('meta_key', $key)->value('meta_value');
-    }
-
-    public function setMetaValue(string $key, ?string $value, int $userId = 0): MemberRecordMeta
-    {
-        return $this->metas()->updateOrCreate(
-            ['meta_key' => $key],
-            ['meta_value' => $value, 'status' => 'active', 'updated_by' => $userId]
-        );
-    }
-
-    /** Meta values keyed by meta_key. */
-    public function metaValues(): array
-    {
-        return $this->metas()->pluck('meta_value', 'meta_key')->all();
     }
 }

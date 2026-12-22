@@ -70,7 +70,7 @@ class ApplicationAdminController extends Controller
 
         if ($search = trim((string) $request->query('search', ''))) {
             $like = '%'.addcslashes($search, '%_\\').'%';
-            $query->where(fn (Builder $q) => $q->where('application_data->name', 'like', $like)
+            $query->where(fn (Builder $q) => $q->where('applicant_name', 'like', $like)
                 ->orWhereHas('user', fn (Builder $u) => $u->where('email', 'like', $like)->orWhere('name', 'like', $like)));
         }
 
@@ -79,7 +79,7 @@ class ApplicationAdminController extends Controller
         // The table's column → what it sorts by; ?sort=status_label,-created_at sorts by several (Shift-click).
         $users = (new (\Iquesters\Foundation\Support\UserModel::name()))->getTable();
         $sorts = [
-            'name' => 'memberships.application_data->name',
+            'name' => 'memberships.applicant_name',
             'email' => \Illuminate\Support\Facades\DB::table($users)->select('email')->whereColumn("{$users}.id", 'memberships.user_id'),
             'organisation' => \Iquesters\Organisation\Models\Organisation::query()->select('name')->whereColumn('organisations.id', 'memberships.organisation_id'),
             'status_label' => 'memberships.status', 'status' => 'memberships.status',

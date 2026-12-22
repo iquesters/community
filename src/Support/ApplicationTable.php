@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Foundation\Support\Uid;
@@ -22,6 +23,7 @@ class ApplicationTable
     {
         return [
             'entity' => 'memberships',
+            'history' => true,
             'data_url' => self::DATA_URL,
             'record' => [
                 ['form' => ApplicationForm::SLUG, 'mode' => 'view', 'title' => 'Application'],
@@ -67,6 +69,7 @@ class ApplicationTable
         }
 
         DB::table('table_schemas')->updateOrInsert(['slug' => self::SLUG], [
+            ...Author::system(),
             'uid' => $existing->uid ?? Uid::make(),
             'name' => 'Applications',
             'description' => 'People asking to join your organisation. Open one to see their details, proof and matching records, then approve, hold or reject.',
