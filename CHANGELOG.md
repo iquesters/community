@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (22 Dec): seven more lists are master data
+- **Blood group, T-shirt size, year of study, owner or tenant, when someone is free, experience, and mother / father / guardian** take their choices from master data (`Support\AnswerLists`): an admin renames, reorders, adds or hides a choice and every form that asks it follows. Saved answers stay valid, and choices an organisation changed in its Membership form stay its own. Run `php artisan community:seed` once: it writes the lists.
+
 ### Added (22 Dec): a new version cuts nothing off
 - A member import is finished first.
 

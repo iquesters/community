@@ -2,15 +2,27 @@
 
 namespace Iquesters\Community;
 
-use Iquesters\Foundation\Activity\ActivityLog;
-use Iquesters\Foundation\Support\PublicSite;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Event;
 use Iquesters\Community\Dashboard\MembershipCard;
+use Iquesters\Community\Support\AccountData;
+use Iquesters\Community\Support\AnswerLists;
 use Iquesters\Community\Support\AutoMembership;
+use Iquesters\Community\Support\CommunityCategories;
+use Iquesters\Community\Support\CommunityForms;
+use Iquesters\Community\Support\CommunityNotifications;
+use Iquesters\Community\Support\EventMembershipDetails;
+use Iquesters\Community\Support\JoinButton;
+use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Community\Support\OrderMemberships;
+use Iquesters\Community\Support\OrganisationMenuItems;
+use Iquesters\Foundation\Activity\ActivityLog;
+use Iquesters\Foundation\Support\PublicSite;
+use Iquesters\Foundation\Support\Uid;
 use Iquesters\Foundation\System\Providers\BaseServiceProvider;
+use Iquesters\Organisation\Support\PublicPage;
+use Iquesters\Payment\Support\OrderChangeLinks;
 
 class CommunityServiceProvider extends BaseServiceProvider
 {
@@ -28,7 +40,7 @@ class CommunityServiceProvider extends BaseServiceProvider
 
         // With the event module: what a member is called and what they're asked when registering (school records).
         if (interface_exists('Iquesters\Event\Contracts\MembershipDetails')) {
-            $this->app->bind('Iquesters\Event\Contracts\MembershipDetails', \Iquesters\Community\Support\EventMembershipDetails::class);
+            $this->app->bind('Iquesters\Event\Contracts\MembershipDetails', EventMembershipDetails::class);
         }
     }
 
@@ -37,10 +49,10 @@ class CommunityServiceProvider extends BaseServiceProvider
         parent::boot();
 
         // Uids are UUIDv7 now (foundation Support\Uid): old links with their ULIDs still work.
-        \Iquesters\Foundation\Support\Uid::acceptLegacyFor('Iquesters\\Community\\Http\\Controllers', '2026_12_09_000002_community_uids_to_uuid7');
+        Uid::acceptLegacyFor('Iquesters\\Community\\Http\\Controllers', '2026_12_09_000002_community_uids_to_uuid7');
 
         // Deleting or merging accounts (foundation AccountLifecycle): entries kept as "Deleted user", or moved.
-        \Iquesters\Community\Support\AccountData::register();
+        AccountData::register();
 
         // Its actions in the activity log, in words.
         ActivityLog::actions('community', [
@@ -59,29 +71,32 @@ class CommunityServiceProvider extends BaseServiceProvider
             'school_levels_changed' => 'Changed the school levels',
         ]);
 
+        // Blood group, T-shirt size…: master data an admin edits (community:seed writes the first choices).
+        AnswerLists::define();
+
         // The forms of one organisation (application, details, school records, pay): built when opened.
-        \Iquesters\Community\Support\CommunityForms::registerLive();
+        CommunityForms::registerLive();
 
         // Its messages (membership approved), when notifications is installed.
-        \Iquesters\Community\Support\CommunityNotifications::register();
+        CommunityNotifications::register();
 
         // The pay page's "Change membership" (payment's OrderChangeLinks): the form again, filled in.
-        if (class_exists(\Iquesters\Payment\Support\OrderChangeLinks::class)) {
-            \Iquesters\Payment\Support\OrderChangeLinks::register(\Iquesters\Community\Support\MembershipPurchase::REF_TYPE, fn ($order) => $order->organisation
+        if (class_exists(OrderChangeLinks::class)) {
+            OrderChangeLinks::register(MembershipPurchase::REF_TYPE, fn ($order) => $order->organisation
                 ? PublicSite::route('community.membership', ['organisation' => $order->organisation->uid, 'change' => 1])
                 : null, 'Change membership');
         }
 
         // The organisation's own forms (Start hosting, profile) ask what kind of community it is.
-        \Iquesters\Community\Support\CommunityCategories::registerQuestion();
+        CommunityCategories::registerQuestion();
 
         // Setting organisation_menu: Members, Applications and Membership form in the Organisation menu.
-        \Iquesters\Community\Support\OrganisationMenuItems::register();
+        OrganisationMenuItems::register();
 
         // The organisation's public page (/o/{uid}): Join as member, or where they stand.
-        if (class_exists(\Iquesters\Organisation\Support\PublicPage::class)) {
-            app(\Iquesters\Organisation\Support\PublicPage::class)->action('membership',
-                fn ($organisation, $user) => \Iquesters\Community\Support\JoinButton::for($organisation, $user), 10);
+        if (class_exists(PublicPage::class)) {
+            app(PublicPage::class)->action('membership',
+                fn ($organisation, $user) => JoinButton::for($organisation, $user), 10);
         }
 
         // People uploaded from a school's records become members when they sign in

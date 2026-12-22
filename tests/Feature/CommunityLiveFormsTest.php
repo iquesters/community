@@ -9,6 +9,7 @@ use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Support\DirectoryFields;
+use Iquesters\Community\Support\AnswerLists;
 use Iquesters\Community\Support\GenderList;
 use Iquesters\Community\Support\SchoolForms;
 use Iquesters\Community\Support\SchoolLevels;
@@ -105,6 +106,48 @@ class CommunityLiveFormsTest extends TestCase
         $fields = collect($this->getJson('/api/community/v1/me/membership/'.$organisation->uid)->assertOk()->json('response_schema.data.form.fields'));
         $this->assertGreaterThan(200, count($fields->firstWhere('id', 'phone_code')['options']));
         $this->assertContains('Non-binary', array_column($fields->firstWhere('id', 'gender')['options'], 'label'));
+    }
+
+    public function test_the_ready_made_lists_are_master_data_unless_the_organisation_changed_them(): void
+    {
+        foreach (['sports', 'residents', 'ngo', 'hobby', 'students', 'parents'] as $kind) {
+            $organisation = $this->makeOrganisation($kind);
+            CommunityCategories::apply($organisation, $kind);
+            $listed[$kind] = $organisation;
+        }
+        $question = fn (string $kind, string $key) => CommunityField::query()->where('organisation_id', $listed[$kind]->id)->where('key', $key)->sole();
+        $first = fn () => $question('sports', 'tshirt_size')->choiceLabels();
+        $this->assertSame(['XS', 'S', 'M', 'L', 'XL', 'XXL'], array_values($first())); // also before the seeder
+
+        AnswerLists::seed();
+        AnswerLists::seed(); // again: nothing twice
+        $lists = ['sports' => ['blood_group' => 'blood_group', 'tshirt_size' => 'tshirt_size'], 'residents' => ['residence' => 'residence'], 'ngo' => ['availability' => 'availability'],
+            'hobby' => ['experience' => 'experience'], 'students' => ['year_of_study' => 'year_of_study'], 'parents' => ['relation' => 'parent_relation']];
+        foreach ($lists as $kind => $keys) {
+            foreach ($keys as $key => $list) {
+                $parent = MasterData::query()->where('key', $list)->where('parent_id', 0)->sole();
+                $this->assertSame(AnswerLists::first($key), MasterData::query()->where('parent_id', $parent->id)->orderBy('sort')->pluck('value')->all());
+                MasterData::query()->create(['key' => 'new', 'value' => 'New choice', 'parent_id' => $parent->id, 'sort' => 999, 'status' => 'active']);
+                $this->assertSame('New choice', $question($kind, $key)->choiceLabels()['new'], $key);
+            }
+        }
+
+        // Renamed and hidden by an admin; an answer saved before is still a choice.
+        $sizes = MasterData::query()->where('key', 'tshirt_size')->where('parent_id', 0)->value('id');
+        MasterData::query()->where('parent_id', $sizes)->where('key', 'M')->sole()->update(['value' => 'Medium']);
+        MasterData::query()->where('parent_id', $sizes)->where('key', 'XS')->sole()->update(['status' => 'inactive']);
+        $this->assertSame('Medium', $first()['M']);
+        $this->assertArrayNotHasKey('XS', $first());
+        $rule = collect(DirectoryFields::find('tshirt_size', $listed['sports'])['options']);
+        $this->assertTrue($rule->contains('M') && ! $rule->contains('XS'));
+
+        // The organisation's own choices, and a question it made itself, don't follow.
+        $size = $question('sports', 'tshirt_size');
+        $size->update(['options' => ['S', 'L']]);
+        $this->assertSame(['S' => 'S', 'L' => 'L'], $size->fresh()->choiceLabels());
+        $own = $question('sports', 'blood_group');
+        $own->update(['source' => CommunityField::SOURCE_CUSTOM]);
+        $this->assertArrayNotHasKey('new', $own->fresh()->choiceLabels());
     }
 
     public function test_choices_an_organisation_changed_stay_its_own(): void

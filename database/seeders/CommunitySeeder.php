@@ -6,6 +6,7 @@ use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\DB;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\ApplicationTable;
+use Iquesters\Community\Support\AnswerLists;
 use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Support\FieldForms;
 use Iquesters\Community\Support\GenderList;
@@ -180,6 +181,8 @@ class CommunitySeeder extends BaseSeeder
 
     public function run(): void
     {
+        AnswerLists::seed();
+
         // The member directory table: its sidebar item opens it directly, so the
         // sidebar marks it on the list page (/community/directory still redirects).
         $directoryUid = DirectoryTable::sync();

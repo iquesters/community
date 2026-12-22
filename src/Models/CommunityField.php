@@ -5,6 +5,7 @@ namespace Iquesters\Community\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Iquesters\Community\Support\AnswerLists;
 use Iquesters\Community\Support\GenderList;
 use Iquesters\Foundation\Support\Uid;
 use Iquesters\Organisation\Models\Organisation;
@@ -79,6 +80,10 @@ class CommunityField extends Model
         // The usual gender choices: from master data, so an admin's change there shows here too.
         if ($this->key === GenderList::FIELD && GenderList::isUsual($this->options)) {
             return GenderList::choices();
+        }
+        // So are the other ready-made lists (blood group, T-shirt size…), unless the organisation changed them.
+        if (($listed = AnswerLists::choicesOf($this)) !== null) {
+            return $listed;
         }
         $choices = [];
         foreach ((array) $this->options as $option) {
