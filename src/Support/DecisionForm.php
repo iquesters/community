@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Foundation\Support\Uid;
@@ -65,6 +66,7 @@ class DecisionForm
         $existing = DB::table('form_schemas')->where('slug', self::SLUG)->first(['uid', 'created_at']);
 
         DB::table('form_schemas')->updateOrInsert(['slug' => self::SLUG], [
+            ...Author::system(),
             'uid' => $existing->uid ?? Uid::make(),
             'name' => 'Application decision',
             'description' => 'Approve, hold or reject a membership application (community:seed rebuilds it)',

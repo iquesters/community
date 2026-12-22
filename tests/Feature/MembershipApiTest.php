@@ -14,6 +14,7 @@ use Iquesters\Community\Services\Membership\MembershipService;
 use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Tests\TestCase;
 use Iquesters\Foundation\Support\ConfProvider;
+use Iquesters\Foundation\Support\PersonGender;
 use Laravel\Sanctum\Sanctum;
 
 /** Joining from an app: /api/community/v1/me/membership/{organisation uid}, the website's form and code. */
@@ -63,6 +64,45 @@ class MembershipApiTest extends TestCase
         $this->getJson(self::API.$organisation->uid)->assertJsonPath('response_schema.data.status', 'under_review')
             ->assertJsonPath('response_schema.data.may_apply', false)
             ->assertJsonPath('response_schema.data.form', null);
+    }
+
+    /** Where user-management keeps it, as a list here. */
+    private function genderStore(): \ArrayObject
+    {
+        $kept = new \ArrayObject;
+        PersonGender::storedUsing(fn (object $u) => $kept[$u->id] ?? null, function (object $u, string $g) use ($kept) {
+            $kept[$u->id] = $g;
+        });
+        $this->beforeApplicationDestroyed(fn () => PersonGender::storedUsing(null, null));
+
+        return $kept;
+    }
+
+    public function test_their_gender_is_saved_when_ticked_and_filled_in_next_time(): void
+    {
+        $kept = $this->genderStore();
+        [$first, $second, $third] = [$this->makeOrganisation('First'), $this->makeOrganisation('Second'), $this->makeOrganisation('Third')];
+        Sanctum::actingAs($user = $this->makeUser('user'));
+
+        $data = $this->getJson(self::API.$first->uid)->assertOk()->assertJsonPath('response_schema.data.values.ask_gender', true)->json('response_schema.data');
+        $ids = array_column($data['form']['fields'], 'id');
+        $this->assertSame(['gender', 'ask_gender', 'save_gender'], array_slice($ids, array_search('gender', $ids, true), 3));
+
+        $this->postJson(self::API.$first->uid, ['gender' => 'female'] + self::PERSON)->assertOk();
+        $this->assertCount(0, $kept, 'not ticked');
+        $this->postJson(self::API.$second->uid, ['gender' => 'female', 'save_gender' => true] + self::PERSON)->assertOk();
+        $this->assertSame([$user->id => 'female'], $kept->getArrayCopy());
+        // The answer is saved with the application as before; the tick box isn't an answer.
+        $saved = Membership::query()->where('organisation_id', $second->id)->sole()->application_data;
+        $this->assertSame('female', $saved['gender']);
+        $this->assertArrayNotHasKey('save_gender', $saved);
+
+        $this->getJson(self::API.$third->uid)->assertOk()
+            ->assertJsonPath('response_schema.data.values.gender', 'female')
+            ->assertJsonMissingPath('response_schema.data.values.ask_gender');
+        // A member's own details form doesn't ask.
+        $slug = \Iquesters\Community\Support\ApplicationForm::detailsSlugFor($third);
+        $this->assertStringNotContainsString('save_gender', (string) json_encode($this->openedForm($slug)));
     }
 
     public function test_an_app_sends_the_proof_file_with_the_form_as_multipart(): void

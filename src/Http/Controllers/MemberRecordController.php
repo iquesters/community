@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Http\Controllers;
 
+use Iquesters\Foundation\Activity\ActivityLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -98,6 +99,7 @@ class MemberRecordController extends Controller
             return $record;
         });
         static::logInfo('Member record added', ['record' => $record->uid, 'by' => $userId]);
+        ActivityLog::record('community.record_created', $record);
 
         return response()->json(['success' => true, 'message' => 'Member record added. Add their school years from the record.', 'data' => $this->row($record->fresh())], 201);
     }
@@ -108,6 +110,9 @@ class MemberRecordController extends Controller
         [$input, $organisationId] = $this->validated($request, $record);
         $userId = (int) $request->user()->id;
 
+        // Which details changed, never what they say.
+        $details = fn () => $record->fresh()->only(['organisation_id', 'name', 'email', 'phone']) + $record->metaValues();
+        $before = $details();
         DB::transaction(function () use ($record, $input, $organisationId, $userId) {
             $record->fill([
                 'organisation_id' => $organisationId,
@@ -118,6 +123,12 @@ class MemberRecordController extends Controller
             ])->save();
             $this->writeMetas($record, $input, $userId);
         });
+
+        $after = $details();
+        $changed = array_values(array_filter(array_keys($after + $before), fn ($key) => ($after[$key] ?? null) != ($before[$key] ?? null)));
+        if ($changed) {
+            ActivityLog::record('community.record_changed', $record, ['changed' => $changed]);
+        }
 
         return response()->json(['success' => true, 'message' => 'Member record saved.', 'data' => $this->row($record->fresh())]);
     }

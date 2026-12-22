@@ -2,6 +2,8 @@
 
 namespace Iquesters\Community\Services\Import;
 
+use Iquesters\Foundation\Support\Deploying;
+use Iquesters\Foundation\Activity\ActivityLog;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -179,7 +181,7 @@ class MemberImportService
         $organisationId = $preview['organisation']['id'] ?? null;
         $result = ['created' => 0, 'updated' => 0, 'skipped' => 0, 'failed' => 0];
 
-        DB::transaction(function () use ($preview, $fields, $organisationId, $userId, $onDuplicate, &$result) {
+        $import = function () use ($preview, $fields, $organisationId, $userId, $onDuplicate, &$result) {
             foreach ($preview['rows'] as $row) {
                 if ($row['status'] === self::STATUS_VALID) {
                     $this->create($row['data'], $fields->all(), $organisationId, $userId);
@@ -200,9 +202,12 @@ class MemberImportService
                     $result['skipped']++;
                 }
             }
-        });
+        };
+        // Not cut off by a new version going live (foundation Deploying).
+        Deploying::work('member imports', fn () => DB::transaction($import));
 
         Cache::forget(self::CACHE_PREFIX.$token);
+        ActivityLog::record('community.members_imported', null, $result, $organisationId ? (int) $organisationId : null, $userId);
 
         return $result;
     }

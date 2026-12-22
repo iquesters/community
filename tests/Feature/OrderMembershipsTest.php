@@ -6,12 +6,18 @@ use Iquesters\Commerce\Models\Order;
 use Iquesters\Commerce\Models\OrderLine;
 use Iquesters\Commerce\Models\Product;
 use Iquesters\Commerce\Services\OrderService;
+use Iquesters\Community\Dashboard\MembershipCard;
+use Iquesters\Community\Database\Seeders\CommunitySeeder;
+use Iquesters\Community\Enums\Module;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Models\MembershipPeriod;
 use Iquesters\Community\Support\AutoMembership;
 use Iquesters\Community\Support\MembershipPurchase;
+use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Tests\TestCase;
+use Iquesters\Foundation\Support\ConfProvider;
+use Iquesters\Notifications\Support\Alerts;
 use Iquesters\Organisation\Models\Organisation;
 
 /** Paid membership lines (commerce OrderPaid) → membership periods and memberships. */
@@ -38,7 +44,7 @@ class OrderMembershipsTest extends TestCase
         $orders = app(OrderService::class);
         $order = $orders->create($organisation, ['user_id' => $buyerId, 'name' => $people[0]['person'] ?? null], array_map(fn ($meta) => ['product' => $product, 'meta' => $meta], $people));
 
-        return $orders->markPaid($order, 'Verified', 1);
+        return $orders->markPaid($order, 'Verified', $this->makeUser()->id);
     }
 
     public function test_paying_with_together_approves_the_registrant_and_records_the_period(): void
@@ -87,18 +93,18 @@ class OrderMembershipsTest extends TestCase
         $this->actingAs($user)->postJson('/community/membership/'.$organisation->uid.'/pay', ['donation' => 20])
             ->assertStatus(422)->assertJsonPath('errors.donation.0', 'A donation is ₹50 or more (or leave it empty).');
         $this->actingAs($user)->postJson('/community/membership/'.$organisation->uid.'/pay', ['donation' => 100])->assertOk();
-        $order = \Iquesters\Commerce\Models\Order::query()->sole();
+        $order = Order::query()->sole();
         $this->assertSame(['400.00', ['membership', 'donation']], [$order->total, $order->lines->pluck('product_type')->all()]);
     }
 
     public function test_a_membership_being_paid_shows_instead_of_apply(): void
     {
-        $this->seed(\Iquesters\Community\Database\Seeders\CommunitySeeder::class);
+        $this->seed(CommunitySeeder::class);
         // Single mode: the default organisation (the seeder's).
-        $organisation = \Iquesters\Community\Support\OrganisationResolver::default();
+        $organisation = OrganisationResolver::default();
         $user = $this->makeUser();
         $product = $this->membershipProduct($organisation);
-        $card = app(\Iquesters\Community\Dashboard\MembershipCard::class);
+        $card = app(MembershipCard::class);
         $this->assertStringContainsString('Apply for membership', (string) $card->render($user));
 
         // Registered for an event with the membership; not paid yet.
@@ -113,13 +119,13 @@ class OrderMembershipsTest extends TestCase
             ->assertSee('No need to apply')->assertSee($order->reference);
 
         // Multiple organisations: no "Apply" next to the membership being paid either.
-        \Iquesters\Foundation\Support\ConfProvider::from(\Iquesters\Community\Enums\Module::COMMUNITY)->update(['organisation_mode' => 'multiple']);
-        \Iquesters\Foundation\Support\ConfProvider::forget();
+        ConfProvider::from(Module::COMMUNITY)->update(['organisation_mode' => 'multiple']);
+        ConfProvider::forget();
         $html = (string) $card->render($user);
         $this->assertStringContainsString('is in your order', $html);
         $this->assertStringNotContainsString('Apply for membership', $html);
-        \Iquesters\Foundation\Support\ConfProvider::from(\Iquesters\Community\Enums\Module::COMMUNITY)->update(['organisation_mode' => 'single']);
-        \Iquesters\Foundation\Support\ConfProvider::forget();
+        ConfProvider::from(Module::COMMUNITY)->update(['organisation_mode' => 'single']);
+        ConfProvider::forget();
 
         // A guest's membership (their email on the line) counts too.
         $guest = $this->makeUser();
@@ -127,7 +133,7 @@ class OrderMembershipsTest extends TestCase
         $this->assertStringContainsString('is in your order', (string) $card->render($guest));
 
         // Paid: the membership itself.
-        $orders->markPaid($order, 'Verified', 1);
+        $orders->markPaid($order, 'Verified', $this->makeUser()->id);
         $html = (string) $card->render($user->fresh());
         $this->assertStringNotContainsString('is in your order', $html);
         $this->assertSame(Membership::STATUS_APPROVED, Membership::query()->where('user_id', $user->id)->sole()->status);
@@ -136,14 +142,14 @@ class OrderMembershipsTest extends TestCase
         $this->assertStringContainsString('1 Jan 2027 – 31 Dec 2027', $html);
 
         // Multiple organisations: "Join another organisation" only while there is one they haven't joined.
-        \Iquesters\Foundation\Support\ConfProvider::from(\Iquesters\Community\Enums\Module::COMMUNITY)->update(['organisation_mode' => 'multiple']);
-        \Iquesters\Foundation\Support\ConfProvider::forget();
-        \Iquesters\Organisation\Models\Organisation::query()->where('id', '!=', $organisation->id)->update(['status' => 'inactive']);
+        ConfProvider::from(Module::COMMUNITY)->update(['organisation_mode' => 'multiple']);
+        ConfProvider::forget();
+        Organisation::query()->where('id', '!=', $organisation->id)->update(['status' => 'inactive']);
         $this->assertStringNotContainsString('Apply for membership', (string) $card->render($user->fresh()));
         $this->makeOrganisation();
         $this->assertStringContainsString('Apply for membership', (string) $card->render($user->fresh()));
-        \Iquesters\Foundation\Support\ConfProvider::from(\Iquesters\Community\Enums\Module::COMMUNITY)->update(['organisation_mode' => 'single']);
-        \Iquesters\Foundation\Support\ConfProvider::forget();
+        ConfProvider::from(Module::COMMUNITY)->update(['organisation_mode' => 'single']);
+        ConfProvider::forget();
     }
 
     public function test_separate_leaves_the_application_for_an_admin(): void
@@ -188,7 +194,9 @@ class OrderMembershipsTest extends TestCase
         $guest = $order(['email' => 'RAHUL@example.test']);
 
         $loaded = [];
-        OrderLine::retrieved(function (OrderLine $line) use (&$loaded) { $loaded[] = $line->order_id; });
+        OrderLine::retrieved(function (OrderLine $line) use (&$loaded) {
+            $loaded[] = $line->order_id;
+        });
         $open = MembershipPurchase::openOrders($user);
         $this->assertSame([$guest->id, $mine->id], $loaded);
         $this->assertSame([$organisation->id => $guest->id], $open->map(fn ($o) => $o['order']->id)->all());
@@ -254,8 +262,76 @@ class OrderMembershipsTest extends TestCase
         $this->actingAs($user)->postJson('/community/membership/'.$organisation->uid.'/pay')->assertOk();
         $this->assertSame(1, Order::query()->count());
 
-        app(OrderService::class)->markPaid($order, 'Verified', 1);
+        app(OrderService::class)->markPaid($order, 'Verified', $this->makeUser()->id);
         $this->assertSame($user->id, (int) MembershipPeriod::query()->sole()->user_id);
         $this->actingAs($user)->postJson('/community/membership/'.$organisation->uid.'/pay')->assertStatus(422)->assertJsonPath('message', 'You have already paid this membership.');
+    }
+
+    public function test_paid_online_with_no_admin_the_membership_is_approved_by_the_system(): void
+    {
+        $organisation = $this->makeOrganisation();
+        $user = $this->makeUser();
+        $orders = app(OrderService::class);
+        $order = $orders->create($organisation, ['user_id' => $user->id, 'name' => 'Rahul Sen'], [['product' => $this->membershipProduct($organisation), 'meta' => ['person' => 'Rahul Sen', 'email' => 'rahul@example.test', 'gender' => 'Male', 'user_id' => $user->id, 'role' => 'registrant', 'approval' => 'together']]]);
+
+        $this->actingAs($user);
+        $orders->markPaid($order, 'Paid online', null);
+
+        $membership = Membership::query()->where('user_id', $user->id)->sole();
+        $this->assertSame(Membership::STATUS_APPROVED, $membership->status);
+        // Nobody confirmed it: the system (0), even when someone is signed in.
+        $this->assertNull($membership->decided_by);
+        $this->assertSame('0', (string) $membership->updated_by);
+        $this->assertSame('0', (string) $membership->memberRecord->created_by);
+    }
+
+    public function test_paid_online_the_system_links_a_record_that_is_there_already(): void
+    {
+        $organisation = $this->makeOrganisation();
+        $user = $this->makeUser();
+        $record = MemberRecord::create(['organisation_id' => $organisation->id, 'name' => 'Rahul Sen', 'email' => 'rahul@example.test', 'source' => MemberRecord::SOURCE_REGISTRATION, 'status' => 'active', 'created_by' => 0, 'updated_by' => $user->id]);
+        $orders = app(OrderService::class);
+        $order = $orders->create($organisation, ['user_id' => $user->id, 'name' => 'Rahul Sen'], [['product' => $this->membershipProduct($organisation), 'meta' => ['person' => 'Rahul Sen', 'email' => 'rahul@example.test', 'user_id' => $user->id, 'role' => 'registrant', 'approval' => 'together']]]);
+
+        $this->actingAs($user);
+        $orders->markPaid($order, 'Paid online', null);
+
+        $this->assertSame($user->id, (int) $record->fresh()->user_id);
+        $this->assertSame('0', (string) $record->fresh()->updated_by);
+    }
+
+    public function test_paid_online_for_someone_without_an_account_makes_their_record(): void
+    {
+        $orders = app(OrderService::class);
+        $organisation = $this->makeOrganisation();
+        $order = $orders->create($organisation, ['name' => 'Mita Sen'], [['product' => $this->membershipProduct($organisation), 'meta' => ['person' => 'Mita Sen', 'email' => 'mita@example.test', 'role' => 'guest']]]);
+
+        $orders->markPaid($order, 'Paid online', null);
+
+        $this->assertSame('0', (string) MemberRecord::query()->where('email', 'mita@example.test')->sole()->created_by);
+    }
+
+    public function test_a_paid_membership_that_fails_raises_an_alert_and_keeps_the_payment(): void
+    {
+        require_once __DIR__.'/../Fixtures/Alerts.php';
+        Alerts::$raised = [];
+        $orders = app(OrderService::class);
+        $organisation = $this->makeOrganisation();
+        $user = $this->makeUser();
+        $order = $orders->create($organisation, ['user_id' => $user->id, 'name' => 'Rahul Sen'], [['product' => $this->membershipProduct($organisation), 'meta' => ['person' => 'Rahul Sen', 'user_id' => $user->id, 'role' => 'registrant', 'approval' => 'together']]]);
+        MembershipPeriod::creating(fn () => throw new \RuntimeException('The database refused it'));
+
+        try {
+            $orders->markPaid($order, 'Paid online', null);
+        } finally {
+            MembershipPeriod::flushEventListeners();
+            MembershipPeriod::clearBootedModels();
+        }
+
+        $this->assertTrue($order->fresh()->isPaid());
+        [$alert] = Alerts::$raised;
+        $this->assertSame('A paid membership was not created', $alert['title']);
+        $this->assertSame($order->reference, $alert['details']['Order']);
+        $this->assertStringNotContainsString('Rahul', json_encode($alert));
     }
 }

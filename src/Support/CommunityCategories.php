@@ -34,6 +34,7 @@ class CommunityCategories
     public const RESERVED = [
         'name', 'email', 'phone', 'phone_code', 'organisation_id', 'organisation_uid', 'user_id', 'details', 'school', 'school_records',
         'proof', 'consent', 'accept_terms', 'membership_offer', 'giving', 'donation_choice', 'donation', 'summary', 'uid', 'status', 'meta',
+        'ask_gender', 'save_gender',
     ];
 
     // Saved as male / female / other, as event registrations and the directory save it.
@@ -89,10 +90,10 @@ class CommunityCategories
                 'fields' => [
                     self::GENDER,
                     ['key' => 'date_of_birth', 'label' => 'Date of birth', 'type' => 'date'],
-                    ['key' => 'blood_group', 'label' => 'Blood group', 'type' => 'select', 'options' => ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', "Don't know"]],
+                    ['key' => 'blood_group', 'label' => 'Blood group', 'type' => 'select', 'options' => AnswerLists::first('blood_group')],
                     ['key' => 'emergency_contact', 'label' => 'Emergency contact name', 'type' => 'text', 'required' => true],
                     ['key' => 'emergency_phone', 'label' => 'Emergency contact phone', 'type' => 'tel', 'required' => true],
-                    ['key' => 'tshirt_size', 'label' => 'T-shirt size', 'type' => 'select', 'options' => ['XS', 'S', 'M', 'L', 'XL', 'XXL']],
+                    ['key' => 'tshirt_size', 'label' => 'T-shirt size', 'type' => 'select', 'options' => AnswerLists::first('tshirt_size')],
                 ],
             ],
             'residents' => [
@@ -102,7 +103,7 @@ class CommunityCategories
                 'fields' => [
                     ['key' => 'flat_number', 'label' => 'Flat or house number', 'type' => 'text', 'required' => true],
                     ['key' => 'block', 'label' => 'Block, tower or lane', 'type' => 'text'],
-                    ['key' => 'residence', 'label' => 'You are the', 'type' => 'radio', 'options' => ['Owner', 'Tenant', 'Family of the owner'], 'required' => true],
+                    ['key' => 'residence', 'label' => 'You are the', 'type' => 'radio', 'options' => AnswerLists::first('residence'), 'required' => true],
                     ['key' => 'household_size', 'label' => 'People living there', 'type' => 'number'],
                 ],
             ],
@@ -124,7 +125,7 @@ class CommunityCategories
                     self::GENDER,
                     ['key' => 'city', 'label' => 'City or area', 'type' => 'text'],
                     ['key' => 'skills', 'label' => 'How you can help', 'type' => 'textarea', 'help' => 'E.g. teaching, design, driving, fundraising'],
-                    ['key' => 'availability', 'label' => 'When you are free', 'type' => 'radio', 'options' => ['Weekdays', 'Weekends', 'Both', 'Now and then']],
+                    ['key' => 'availability', 'label' => 'When you are free', 'type' => 'radio', 'options' => AnswerLists::first('availability')],
                 ],
             ],
             'faith' => [
@@ -142,7 +143,7 @@ class CommunityCategories
                 'fields' => [
                     self::GENDER,
                     ['key' => 'interests', 'label' => 'What you are interested in', 'type' => 'text'],
-                    ['key' => 'experience', 'label' => 'Your experience', 'type' => 'radio', 'options' => ['Beginner', 'Some experience', 'Experienced']],
+                    ['key' => 'experience', 'label' => 'Your experience', 'type' => 'radio', 'options' => AnswerLists::first('experience')],
                 ],
             ],
             'workplace' => [
@@ -161,7 +162,7 @@ class CommunityCategories
                     self::GENDER,
                     ['key' => 'institution', 'label' => 'School, college or university', 'type' => 'text', 'required' => true],
                     ['key' => 'course', 'label' => 'Course or class', 'type' => 'text'],
-                    ['key' => 'year_of_study', 'label' => 'Year of study', 'type' => 'select', 'options' => ['1st', '2nd', '3rd', '4th', '5th', 'Other']],
+                    ['key' => 'year_of_study', 'label' => 'Year of study', 'type' => 'select', 'options' => AnswerLists::first('year_of_study')],
                 ],
             ],
             'parents' => [
@@ -170,7 +171,7 @@ class CommunityCategories
                 'fields' => [
                     ['key' => 'child_name', 'label' => "Your child's name", 'type' => 'text', 'required' => true],
                     ['key' => 'child_class', 'label' => 'Class and section', 'type' => 'text', 'required' => true],
-                    ['key' => 'relation', 'label' => 'You are the', 'type' => 'radio', 'options' => ['Mother', 'Father', 'Guardian'], 'required' => true],
+                    ['key' => 'relation', 'label' => 'You are the', 'type' => 'radio', 'options' => AnswerLists::first('relation'), 'required' => true],
                 ],
             ],
             'other' => [
@@ -303,7 +304,6 @@ class CommunityCategories
         });
 
         static::logInfo('Kind of community chosen', ['organisation' => $organisation->uid, 'category' => $key]);
-        self::rebuildForms($organisation);
     }
 
     /** How many of the organisation's member records have an answer under a key. */
@@ -339,12 +339,11 @@ class CommunityCategories
             $counts[(string) $key] += (int) $answers;
         }
 
-        // Applications waiting for a decision: their answers are only in application_data.
+        // Applications waiting for a decision: their answers are only on the application.
         Membership::query()
             ->where('organisation_id', $organisation->id)
             ->whereIn('status', [Membership::STATUS_APPLIED, Membership::STATUS_ON_HOLD])
-            ->whereNotNull('application_data')
-            ->select(['id', 'application_data'])
+            ->with(['metas', 'schoolRecords'])
             ->lazyById(500)
             ->each(function (Membership $membership) use ($keys, &$counts) {
                 $data = (array) $membership->application_data;
@@ -374,12 +373,6 @@ class CommunityCategories
         }
 
         return $key;
-    }
-
-    /** The organisation's application and details forms follow its questions. */
-    public static function rebuildForms(Organisation $organisation): void
-    {
-        ApplicationForm::syncOne($organisation);
     }
 
     /**

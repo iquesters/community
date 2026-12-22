@@ -2,9 +2,12 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Community\Models\ApplicationProof;
+use Iquesters\Foundation\Support\MasterList;
+use Iquesters\Foundation\Support\PersonGender;
 use Iquesters\Foundation\Support\Uid;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Organisation\Support\OrganisationPolicies;
@@ -15,8 +18,9 @@ use Iquesters\Organisation\Support\OrganisationPolicies;
  * /community/membership.
  *
  * It is built from the directory form and the proof settings, so it isn't
- * edited by hand: change the directory form (form builder) or proof_fields,
- * then run community:seed to rebuild it.
+ * edited by hand: change the directory form (form builder) or proof_fields.
+ * An organisation's own is built when it is opened (CommunityForms::live());
+ * only the shared one, without an organisation, is saved (community:seed).
  */
 class ApplicationForm
 {
@@ -25,19 +29,18 @@ class ApplicationForm
     /** Proof fields' ids in the form: proof__{id} (directory field ids can't clash with them). */
     public const PROOF_PREFIX = 'proof__';
 
-    /** Each organisation's copy (its own school levels): community-membership-application-{uid}. */
+    /** Each organisation's own (its questions, school levels, price): community-membership-application-{uid}. */
     public static function slugFor(?Organisation $organisation): string
     {
         return $organisation ? self::SLUG.'-'.strtolower($organisation->uid) : self::SLUG;
     }
 
-    /** The organisation's form, made when missing (the page uses it). */
+    /** The form the page names: the organisation's, or (no organisation) the shared one, saved when missing. */
     public static function ensureFor(?Organisation $organisation): string
     {
         $slug = self::slugFor($organisation);
-        // A paid membership: rebuilt each time, so the price, its validity and the donation follow the products.
-        if (Schema::hasTable('form_schemas') && (MembershipPurchase::paid($organisation) || ! DB::table('form_schemas')->where('slug', $slug)->exists())) {
-            self::syncOne($organisation);
+        if (! $organisation && Schema::hasTable('form_schemas') && ! DB::table('form_schemas')->where('slug', $slug)->exists()) {
+            self::sync();
         }
 
         return $slug;
@@ -55,43 +58,36 @@ class ApplicationForm
         return self::DETAILS_SLUG.'-'.strtolower($organisation->uid);
     }
 
-    /** The member's details form for the organisation (rebuilt when its levels or the directory change). */
-    public static function ensureDetailsFor(Organisation $organisation, bool $rebuild = false): string
+    /** The member's details form for the organisation. */
+    public static function details(Organisation $organisation): array
     {
-        $slug = self::detailsSlugFor($organisation);
-        if (! Schema::hasTable('form_schemas') || (! $rebuild && DB::table('form_schemas')->where('slug', $slug)->exists())) {
-            return $slug;
-        }
-
-        $fields = array_values(array_map(
-            // Files already sent stay: a proof file isn't asked for again.
-            fn (array $f) => ($f['type'] ?? null) === 'file' ? array_merge($f, ['required' => false]) : $f,
-            array_filter(
-                self::schema($organisation)['fields'],
-                // Not the agreement, nor the membership's price, donation and total (only when applying).
-                fn (array $f) => ! in_array($f['id'] ?? '', ['organisation_uid', 'consent', 'accept_terms', 'membership_offer', 'giving', 'donation_choice', 'donation', 'summary'], true)
-            )
-        ));
-        $schema = [
+        return [
             'endpoint' => '/community/membership/details/{uid}',
             'method' => 'PUT',
             'defaultFieldSize' => 'auto',
             'submitButtonLabel' => 'Save my details',
             'modes' => ['edit' => ['allowDelete' => false]],
-            'fields' => $fields,
+            'fields' => array_values(array_map(
+                // Files already sent stay: a proof file isn't asked for again.
+                fn (array $f) => ($f['type'] ?? null) === 'file' ? array_merge($f, ['required' => false]) : $f,
+                array_filter(
+                    self::schema($organisation)['fields'],
+                    // Not the agreement, nor the membership's price, donation and total (only when applying).
+                    fn (array $f) => ! in_array($f['id'] ?? '', ['organisation_uid', 'consent', 'accept_terms', 'membership_offer', 'giving', 'donation_choice', 'donation', 'summary', PersonGender::ASK, PersonGender::SAVE], true)
+                )
+            )),
         ];
-        $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
-        DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
-            'uid' => $existing->uid ?? Uid::make(),
-            'name' => 'Member details: '.$organisation->name,
-            'description' => 'A member edits their own details (community:seed rebuilds it)',
-            'schema' => json_encode($schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-            'status' => 'active',
-            'created_at' => $existing->created_at ?? now(),
-            'updated_at' => now(),
-        ]);
+    }
 
-        return $slug;
+    /**
+     * The gender question's answers a profile can keep (male, female…); none when the form doesn't
+     * ask it, or asks it in the organisation's own way.
+     *
+     * @return array<int, string>
+     */
+    public static function genders(?Organisation $organisation): array
+    {
+        return array_values(array_intersect(DirectoryFields::find('gender', $organisation)['options'] ?? [], MasterList::keys(PersonGender::LIST)));
     }
 
     /** The school records part: what the person completed at this school. */
@@ -136,8 +132,14 @@ class ApplicationForm
             if (in_array($field['id'], MemberPhone::REQUIRED_FIELDS, true)) {
                 $definition['required'] = true;
             }
-            unset($definition['optionsFrom']); // admin-only endpoints; static options stay
+            if (empty($definition['optionsFrom']['master_data'])) {
+                unset($definition['optionsFrom']); // admin-only endpoints; static options and master data lists stay
+            }
             $fields[] = $definition;
+            if ($field['id'] === 'gender' && self::genders($organisation)) {
+                // "Save my gender to my profile", while none is saved.
+                array_push($fields, ...PersonGender::fields());
+            }
         }
 
         // What they completed at the school: only a school's alumni (or no kind chosen, as before).
@@ -203,38 +205,23 @@ class ApplicationForm
         ];
     }
 
-    /** Create or rebuild the form schemas: the base one and each active organisation's. */
+    /** Save the shared form (no organisation). An organisation's own are built when opened: CommunityForms::live(). */
     public static function sync(): void
     {
         if (! Schema::hasTable('form_schemas')) {
             return;
         }
 
-        self::syncOne(null);
-        if (Schema::hasTable('organisations')) {
-            Organisation::query()->where('status', 'active')->get()->each(fn (Organisation $o) => self::syncOne($o));
-        }
-    }
-
-    /** One organisation's form (its school levels), or the base form. */
-    public static function syncOne(?Organisation $organisation): void
-    {
-        $slug = self::slugFor($organisation);
-        $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
-
-        DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
+        $existing = DB::table('form_schemas')->where('slug', self::SLUG)->first(['uid', 'created_at']);
+        DB::table('form_schemas')->updateOrInsert(['slug' => self::SLUG], [
+            ...Author::system(),
             'uid' => $existing->uid ?? Uid::make(),
-            'name' => 'Membership application'.($organisation ? ': '.$organisation->name : ''),
+            'name' => 'Membership application',
             'description' => 'Built from the member directory, the school levels and the proof settings (community:seed rebuilds it)',
-            'schema' => json_encode(self::schema($organisation), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            'schema' => json_encode(self::schema(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             'status' => 'active',
             'created_at' => $existing->created_at ?? now(),
             'updated_at' => now(),
         ]);
-
-        // The member's own details form follows the same fields and levels.
-        if ($organisation) {
-            self::ensureDetailsFor($organisation, true);
-        }
     }
 }

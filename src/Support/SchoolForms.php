@@ -2,14 +2,15 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\Author;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Foundation\Support\Uid;
 
 /**
- * Form schemas for school records and levels (community:seed and saving the
- * levels rebuild them):
+ * Form schemas for school records and levels (community:seed saves the shared
+ * ones; an organisation's own is built when opened, CommunityForms::live()):
  * - community-school-levels: an organisation's levels (repeater);
  * - community-member-school-records-{org uid}: a member's records, with that
  *   organisation's levels to choose from.
@@ -28,15 +29,7 @@ class SchoolForms
     public static function syncAll(): void
     {
         self::upsert(self::LEVELS, 'School levels', self::levels());
-        self::syncRecords(null);
-        if (Schema::hasTable('organisations')) {
-            Organisation::query()->where('status', 'active')->get()->each(fn (Organisation $o) => self::syncRecords($o));
-        }
-    }
-
-    public static function syncRecords(?Organisation $organisation): void
-    {
-        self::upsert(self::recordsSlug($organisation), 'School records'.($organisation ? ': '.$organisation->name : ''), self::records($organisation));
+        self::upsert(self::RECORDS, 'School records', self::records(null));
     }
 
     public static function levels(): array
@@ -96,6 +89,7 @@ class SchoolForms
 
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
+            ...Author::system(),
             'uid' => $existing->uid ?? Uid::make(),
             'name' => $name,
             'description' => "Community module form ({$slug}); community:seed rebuilds it",

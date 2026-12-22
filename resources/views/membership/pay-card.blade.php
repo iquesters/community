@@ -22,12 +22,12 @@
                 </a>
             @else
                 {{-- With an optional donation when the organisation offers one with every paid order:
-                     its own form (the donation's message and amount buttons), rebuilt from the product. --}}
+                     its own form (the donation's message and amount buttons), built from the product when opened. --}}
                 @php($offered = \Iquesters\Community\Support\MembershipPurchase::donation($organisation))
                 <div class="w-100">
                     @include('userinterface::components.form', [
                         'id' => $offered && method_exists($offered, 'amountLimits')
-                            ? \Iquesters\Community\Support\CommunityForms::syncPayDonation($organisation, $offered)
+                            ? \Iquesters\Community\Support\CommunityForms::payDonationSlug($organisation)
                             : \Iquesters\Community\Support\CommunityForms::MEMBERSHIP_PAY,
                         'entity_uid' => $organisation->uid,
                         'formData' => '',

@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Iquesters\Community\Models\ApplicationProof;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Services\Membership\MembershipService;
+use Iquesters\Foundation\Support\PersonGender;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Organisation\Support\OrganisationPolicies;
 
@@ -45,6 +46,8 @@ class MembershipApplication
                 'name' => \Iquesters\Foundation\Support\PersonName::real($user),
                 'email' => $user->email ?? null,
                 'phone' => $accountPhone,
+                // The gender they saved in their profile, or the box to save it.
+                ...(($genders = ApplicationForm::genders($organisation)) ? PersonGender::values($user, $genders) : []),
             ]),
             // The mobile as the form has it: the country code apart from the number.
             array_combine([MemberPhone::CODE_FIELD, 'phone'], MemberPhone::split(
@@ -137,6 +140,8 @@ class MembershipApplication
                 str_starts_with($key, 'proof.') ? ApplicationForm::PROOF_PREFIX.substr($key, 6) : $key => $messages,
             ])->all());
         }
+
+        PersonGender::saveFrom($user, ['gender' => $data['gender'] ?? null, PersonGender::SAVE => $input[PersonGender::SAVE] ?? null]);
 
         $message = $order
             ? 'Saved. Now pay '.number_format((float) $order->total, 2).' to become a member.'

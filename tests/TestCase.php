@@ -22,6 +22,8 @@ use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionServiceProvider;
 use Iquesters\Foundation\Support\Uid;
 
+use function Orchestra\Testbench\load_migration_paths;
+
 #[WithMigration]
 abstract class TestCase extends Orchestra
 {
@@ -60,9 +62,18 @@ abstract class TestCase extends Orchestra
         $app['config']->set('permission.cache.store', 'array');
     }
 
+    /** Only says where they are: the tables are built once a run, and each test's changes are undone (loadMigrationsFrom() rebuilt them for every test). */
     protected function defineDatabaseMigrations(): void
     {
-        $this->loadMigrationsFrom(__DIR__.'/database/migrations');
+        load_migration_paths($this->app, __DIR__.'/database/migrations');
+    }
+
+    /** A form as its page gets it: built now (an organisation's own), else the saved one. */
+    protected function openedForm(string $slug): ?array
+    {
+        $live = \Iquesters\UserInterface\Support\LiveForms::find($slug);
+
+        return json_decode((string) ($live ? json_encode($live) : \Illuminate\Support\Facades\DB::table('form_schemas')->where('slug', $slug)->value('schema')), true);
     }
 
     protected function makeUser(?string $role = null): User

@@ -4,6 +4,7 @@ namespace Iquesters\Community\Support;
 
 use Illuminate\Validation\Rule;
 use Iquesters\Foundation\Rules\MobileNumber;
+use Iquesters\Foundation\Support\MasterList;
 use Iquesters\Foundation\Support\Phone;
 
 /**
@@ -15,8 +16,6 @@ use Iquesters\Foundation\Support\Phone;
 class MemberPhone
 {
     public const CODE_FIELD = 'phone_code';
-
-    public const DEFAULT_CODE = '+91';
 
     /** Required on the membership forms (application, a member's details), not on bulk uploads. */
     public const REQUIRED_FIELDS = ['email', 'phone'];
@@ -32,7 +31,7 @@ class MemberPhone
     /** The country code field, placed before the phone field of a form. */
     public static function codeField(): array
     {
-        return ['id' => self::CODE_FIELD, 'label' => 'Country code', 'type' => 'select', 'default' => self::DEFAULT_CODE, 'options' => Phone::options()];
+        return ['id' => self::CODE_FIELD, 'label' => 'Country code', 'type' => 'select', 'default' => Phone::defaultCode(), ...MasterList::from(Phone::LIST)];
     }
 
     /**
@@ -68,7 +67,7 @@ class MemberPhone
     {
         return [
             self::CODE_FIELD => ['nullable', Rule::in(Phone::codes())],
-            'phone' => [...array_filter($phoneRules, fn ($r) => ! (is_string($r) && str_starts_with($r, 'max:'))), 'max:25', new MobileNumber(self::CODE_FIELD, self::DEFAULT_CODE)],
+            'phone' => [...array_filter($phoneRules, fn ($r) => ! (is_string($r) && str_starts_with($r, 'max:'))), 'max:25', new MobileNumber(self::CODE_FIELD, Phone::defaultCode())],
         ];
     }
 
@@ -79,14 +78,14 @@ class MemberPhone
         if ($number === '') {
             return null;
         }
-        $formatted = Phone::format($code ?: self::DEFAULT_CODE, $number);
+        $formatted = Phone::format($code ?: Phone::defaultCode(), $number);
 
-        return MemberValue::phone($formatted ?? (str_starts_with($number, '+') ? $number : ($code ?: self::DEFAULT_CODE).$number));
+        return MemberValue::phone($formatted ?? (str_starts_with($number, '+') ? $number : ($code ?: Phone::defaultCode()).$number));
     }
 
     /** "+919800000001" / "+91 98000 00001" / "9800000001" → ["+91", "98000 00001"], for prefilling the form (as the other forms show it). */
     public static function split(?string $phone): array
     {
-        return Phone::split($phone, self::DEFAULT_CODE);
+        return Phone::split($phone, Phone::defaultCode());
     }
 }

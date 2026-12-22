@@ -2,7 +2,6 @@
 
 namespace Iquesters\Community\Tests\Feature;
 
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Iquesters\Commerce\Models\Order;
 use Iquesters\Commerce\Models\Product;
@@ -54,7 +53,7 @@ class PaidMembershipTest extends TestCase
         // One form: details, then the membership's price, the donation buttons and the total.
         $this->assertTrue(MembershipPurchase::paid($organisation));
         $this->get('/community/membership?organisation='.$organisation->uid)->assertOk();
-        $schema = json_decode(DB::table('form_schemas')->where('slug', ApplicationForm::slugFor($organisation))->value('schema'), true);
+        $schema = $this->openedForm(ApplicationForm::slugFor($organisation));
         $fields = collect($schema['fields'])->keyBy('id');
         $this->assertStringContainsString('Membership 2027, valid 1 Jan 2027 – 31 Dec 2027: ₹300', $fields['membership_offer']['description']);
         $this->assertSame(['100', '200', '500', 'other', 'none'], array_column($fields['donation_choice']['options'], 'value'));
@@ -103,7 +102,7 @@ class PaidMembershipTest extends TestCase
 
         $this->assertFalse(MembershipPurchase::paid($organisation));
         $this->get('/community/membership?organisation='.$organisation->uid)->assertOk();
-        $fields = collect(json_decode(DB::table('form_schemas')->where('slug', ApplicationForm::slugFor($organisation))->value('schema'), true)['fields'])->keyBy('id');
+        $fields = collect($this->openedForm(ApplicationForm::slugFor($organisation))['fields'])->keyBy('id');
         $this->assertFalse($fields->has('membership_offer'));
 
         $this->apply()->assertOk()->assertJsonPath('redirect_url', url('/community/membership'));

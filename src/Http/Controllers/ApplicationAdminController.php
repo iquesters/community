@@ -58,7 +58,7 @@ class ApplicationAdminController extends Controller
     {
         $offset = max(0, (int) $request->query('offset', 0));
         $length = min(100, max(1, (int) $request->query('length', 25)));
-        $query = $this->scoped($request)->with(['organisation:id,name', 'user:id,name,email']);
+        $query = $this->scoped($request)->with(['organisation:id,name', 'user:id,name,email', 'metas', 'schoolRecords']);
 
         $status = (string) $request->query('status', '');
         if (in_array($status, Membership::STATUSES, true)) {
@@ -70,7 +70,7 @@ class ApplicationAdminController extends Controller
 
         if ($search = trim((string) $request->query('search', ''))) {
             $like = '%'.addcslashes($search, '%_\\').'%';
-            $query->where(fn (Builder $q) => $q->where('application_data->name', 'like', $like)
+            $query->where(fn (Builder $q) => $q->where('applicant_name', 'like', $like)
                 ->orWhereHas('user', fn (Builder $u) => $u->where('email', 'like', $like)->orWhere('name', 'like', $like)));
         }
 
@@ -79,7 +79,7 @@ class ApplicationAdminController extends Controller
         // The table's column → what it sorts by; ?sort=status_label,-created_at sorts by several (Shift-click).
         $users = (new (\Iquesters\Foundation\Support\UserModel::name()))->getTable();
         $sorts = [
-            'name' => 'memberships.application_data->name',
+            'name' => 'memberships.applicant_name',
             'email' => \Illuminate\Support\Facades\DB::table($users)->select('email')->whereColumn("{$users}.id", 'memberships.user_id'),
             'organisation' => \Iquesters\Organisation\Models\Organisation::query()->select('name')->whereColumn('organisations.id', 'memberships.organisation_id'),
             'status_label' => 'memberships.status', 'status' => 'memberships.status',

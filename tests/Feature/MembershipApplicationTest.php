@@ -293,9 +293,11 @@ class MembershipApplicationTest extends TestCase
         $this->assertContains('proof__proof_document', $ids);
         $this->assertNotContains('organisation_id', $ids);
         $this->assertTrue(collect($schema['fields'])->firstWhere('id', 'section')['meta']);
-        // Each organisation has its own copy with its levels.
+        // An organisation's own is built when it is opened: no copy is saved.
         $organisation = Organisation::firstOrFail();
-        $this->assertNotNull(DB::table('form_schemas')->where('slug', 'community-membership-application-'.strtolower($organisation->uid))->value('id'));
+        $slug = 'community-membership-application-'.strtolower($organisation->uid);
+        $this->assertFalse(DB::table('form_schemas')->where('slug', $slug)->exists());
+        $this->assertContains('school_records', array_column($this->openedForm($slug)['fields'], 'id'));
     }
 
     public function test_the_applications_list_filters_by_status_tab_and_search(): void

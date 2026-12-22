@@ -5,6 +5,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (22 Dec): updating the database
+- **The conversion of membership answers can run again after it stopped halfway** (`php artisan migrate`), and so can undoing it: nothing is lost and nothing is there twice. A year or a date that can't be read becomes empty, instead of stopping it.
+
+### Changed (22 Dec): seven more lists are master data
+- **Blood group, T-shirt size, year of study, owner or tenant, when someone is free, experience, and mother / father / guardian** take their choices from master data (`Support\AnswerLists`): an admin renames, reorders, adds or hides a choice and every form that asks it follows. Saved answers stay valid, and choices an organisation changed in its Membership form stay its own. Run `php artisan community:seed` once: it writes the lists.
+
+### Added (22 Dec): a new version cuts nothing off
+- A member import is finished first.
+
+### Fixed (22 Dec): what a person downloads about themselves
+- **Their member record, school history, membership applications and periods are in it** (`person:export`, Download my data). Run the module's seeder after the update.
+
+### Changed (22 Dec): an organisation's forms are built when they are opened
+- **No copy of a form is saved for each organisation any more**: the membership application, a member's details, school records and *Pay membership* with a donation are built each time they are opened (`CommunityForms::live()`, user-interface `LiveForms`). A new question, school level, price, or a choice changed in master data shows at once. Their names, addresses and fields are the same.
+- Migration `2026_12_22_000010_remove_organisation_form_copies` removes the copies saved before; its `down()` builds and saves them again. The shared forms are still saved by `community:seed`.
+- **The gender question takes its choices from master data** (foundation's list `gender`, without *Prefer not to say*), in the directory form and in an organisation's own questions, and the server checks the answer against the same list. Choices an administrator changed on the form stay as they are. Run `php artisan community:seed` once: it moves the saved directory form over.
+- Gone, as nothing needs rebuilding: `ApplicationForm::syncOne()`, `ensureDetailsFor()` (now `detailsSlugFor()`), `SchoolForms::syncRecords()`, `CommunityForms::syncPayDonation()` (now `payDonationSlug()`), `CommunityCategories::rebuildForms()`.
+- **The application form the apps get has the choices of master data lists filled in** (`GET /api/community/v1/me/membership/{uid}`: country codes, gender), as the website's form does.
+
+### Added (22 Dec): History tab
+- **Records open with a History tab** for super-admins and the organisation's admins. After the update, run the module's seeder once: it adds the tab to the tables.
+
+### Changed (22 Dec): 0 = the system (team rule)
+- **`created_by` / `updated_by` are a user's id, `0` for the system (a seeder, a job, a visitor not signed in), and empty only when our code forgot to say who**, so a mistake can be found (foundation `Support\Author`). Migration `2026_12_22_000009_community_authors_zero_is_system`: the columns are nullable with no default and no foreign key to users, and the rows that were empty, which meant the system, become 0. A membership or record made by an online payment is the system's.
+
+### Added (22 Dec)
+- **Memberships, member records, uploads, questions and school levels are in the activity log**: who approved, held or refused a membership (the system for an online payment), and which details of a record changed, never what they say.
+- **A paid membership that couldn't be created is emailed** to the addresses in iquesters/notifications' `alert_emails` (when that module is installed), with the order's number; before, it was only in the log.
+
+### Fixed (22 Dec)
+- **A membership paid online, with no admin confirming it, is decided by the system** (`decided_by` empty, `created_by` 0).
+
+### Changed (22 Dec): no JSON in memberships (team rule)
+- **An application's answers are columns, metas and rows** (migration `2026_12_22_000001_membership_answers_to_tables`): `memberships.application_data` → `applicant_name`, `applicant_email`, `applicant_phone`, `terms_version`, `terms_accepted_at` (columns), the organisation's own questions in the new `membership_metas`, what they completed at the school in the new `membership_school_records`. Code reads and writes `$membership->application_data` as before (an array); setting it replaces every answer. The admin list searches and sorts by the applicant's name column. Deleting an account empties them all, as before.
+- Every membership is converted; `down()` puts the JSON back. Checked on a copy of a database: forward and back gives the same answers (empty answers aside, which were never used).
+- **A membership's unpaid order is found through commerce's line notes** (`order_line_metas`, commerce 2.4) instead of a JSON search. With commerce installed it must be 2.4 or later (`conflict` in composer.json).
+
+### Added (21 Dec)
+- **Your own gender filled in when joining**, once you have saved it in your profile; until then a tick box under *Gender* saves it (foundation `PersonGender`). Only where the form asks Male / Female / Other; `ask_gender` and `save_gender` can't be used as a question's key. After updating, run `php artisan community:seed`. Needs foundation 2.7.
+
 ### Fixed (review, 21 Dec)
 - **Approving with an existing record keeps the answers to the organisation's own questions** (`MembershipService::linkRecord()`): they were copied only onto a new record, so on one from a bulk upload the *Answers* section was empty and an answered question could be deleted. What the record has already stays as it is.
 - **My communities loads only the person's own unpaid membership orders** (`MembershipPurchase::openLines()`): it read every unpaid one on the platform and looked for theirs afterwards.

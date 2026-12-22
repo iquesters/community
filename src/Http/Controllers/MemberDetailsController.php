@@ -39,7 +39,7 @@ class MemberDetailsController extends Controller
         return view('community::membership.details', [
             'membership' => $membership,
             'organisation' => $membership->organisation,
-            'formId' => ApplicationForm::ensureDetailsFor($membership->organisation),
+            'formId' => ApplicationForm::detailsSlugFor($membership->organisation),
             'formData' => array_merge(
                 ['name' => $record->name, 'email' => $record->email]
                     + array_combine([MemberPhone::CODE_FIELD, 'phone'], MemberPhone::split($record->phone)),

@@ -11,6 +11,7 @@ use Iquesters\Community\Enums\Module;
 use Iquesters\Community\Models\CommunityField;
 use Iquesters\Foundation\Support\ConfProvider;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\UserInterface\Support\FormSchemaOptions;
 
 /**
  * The directory's fields, read from the directory form schema (conf
@@ -63,6 +64,7 @@ class DirectoryFields
                 continue;
             }
 
+            $field = GenderList::field($field);
             $isCore = in_array($id, self::CORE, true);
             // A non-core field is always a meta, whatever the form says: only core columns exist.
             $result[] = [
@@ -265,9 +267,13 @@ class DirectoryFields
         return is_array($schema['fields'] ?? null) && $schema['fields'] !== [] ? $schema['fields'] : null;
     }
 
-    /** Allowed values of a select / radio field (static options only). */
+    /** Allowed values of a select / radio field: its own options, or the master data list it names. */
     private static function options(array $field): array
     {
+        $source = (array) ($field['optionsFrom'] ?? []);
+        if (empty($field['options']) && ! empty($source['master_data'])) {
+            return array_column(FormSchemaOptions::resolve(['empty' => null] + $source), 'value');
+        }
         $values = [];
         foreach ((array) ($field['options'] ?? []) as $key => $option) {
             if (is_array($option)) {

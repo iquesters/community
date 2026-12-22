@@ -2,16 +2,19 @@
 
 namespace Iquesters\Community\Support;
 
+use Iquesters\Foundation\Support\Author;
 use Iquesters\Organisation\Models\Organisation;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Iquesters\Foundation\Support\Uid;
+use Iquesters\UserInterface\Support\LiveForms;
 
 /**
  * Community's other form schemas (the application and decision forms have
  * their own classes): bulk upload, its confirm step, and the organisation
  * choice on Membership. community:seed rebuilds them; the module owns them.
+ * The forms of one organisation are built when they are opened (live()).
  */
 class CommunityForms
 {
@@ -61,15 +64,19 @@ class CommunityForms
     }
 
     /**
-     * Make (or bring up to date) an organisation's "Pay membership" form with its
-     * donation (commerce donation product): its "Why give", its suggested amounts as
-     * buttons (one marked Suggested), "Other amount", and a plain "No thanks" once an
-     * amount is picked; nothing picked beforehand. Without suggestions: one amount box.
+     * An organisation's "Pay membership" form with its donation (commerce donation
+     * product): its "Why give", its suggested amounts as buttons (one marked Suggested),
+     * "Other amount", and a plain "No thanks" once an amount is picked; nothing picked
+     * beforehand. Without suggestions: one amount box. Null: it offers no donation.
      */
-    public static function syncPayDonation(Organisation $organisation, $product): string
+    public static function payDonation(Organisation $organisation): ?array
     {
-        $slug = self::payDonationSlug($organisation);
-        self::upsert($slug, 'Pay membership (with a donation): '.$organisation->name, [
+        $product = MembershipPurchase::donation($organisation);
+        if (! $product || ! method_exists($product, 'amountLimits')) {
+            return null;
+        }
+
+        return [
             'endpoint' => '/community/membership/{uid}/pay',
             'method' => 'POST',
             'submitButtonLabel' => 'Pay membership',
@@ -78,9 +85,36 @@ class CommunityForms
             'disableSnackbar' => true,
             'defaultFieldSize' => 12,
             'fields' => self::donationFields($organisation, $product),
-        ]);
+        ];
+    }
 
-        return $slug;
+    /**
+     * The forms of one organisation: how each one's slug starts (its uid follows) => its name
+     * and how it is built; null when it has no such form. Nothing is saved for them: they follow
+     * its questions, school levels and prices, and the lists of master data, at once.
+     *
+     * @return array<string, array{0: string, 1: \Closure(Organisation): ?array}>
+     */
+    public static function live(): array
+    {
+        return [
+            ApplicationForm::SLUG.'-' => ['Membership application', fn (Organisation $organisation) => ApplicationForm::schema($organisation)],
+            ApplicationForm::DETAILS_SLUG.'-' => ['Member details', fn (Organisation $organisation) => ApplicationForm::details($organisation)],
+            SchoolForms::RECORDS.'-' => ['School records', fn (Organisation $organisation) => SchoolForms::records($organisation)],
+            self::MEMBERSHIP_PAY_DONATION.'-' => ['Pay membership (with a donation)', fn (Organisation $organisation) => self::payDonation($organisation)],
+        ];
+    }
+
+    /** The service provider: tell user-interface how the forms of one organisation are built. */
+    public static function registerLive(): void
+    {
+        foreach (self::live() as $prefix => [, $build]) {
+            LiveForms::register($prefix, function (string $uid) use ($build): ?array {
+                $organisation = Organisation::query()->where('uid', $uid)->first();
+
+                return $organisation ? $build($organisation) : null;
+            });
+        }
     }
 
     /** The donation's fields: "Support {organisation}", its amount buttons (or one box), "Other amount", "No thanks". */
@@ -233,6 +267,7 @@ class CommunityForms
 
         $existing = DB::table('form_schemas')->where('slug', $slug)->first(['uid', 'created_at']);
         DB::table('form_schemas')->updateOrInsert(['slug' => $slug], [
+            ...Author::system(),
             'uid' => $existing->uid ?? Uid::make(),
             'name' => $name,
             'description' => "Community module form ({$slug}); community:seed rebuilds it",

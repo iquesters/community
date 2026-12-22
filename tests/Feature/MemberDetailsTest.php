@@ -2,7 +2,6 @@
 
 namespace Iquesters\Community\Tests\Feature;
 
-use Illuminate\Support\Facades\DB;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Services\Membership\MembershipService;
@@ -112,7 +111,7 @@ class MemberDetailsTest extends TestCase
 
         // Same fields as the application (an org-admin, made a member without applying, gives them here).
         $this->get("/community/membership/details/{$membership->uid}")->assertOk();
-        $schema = json_decode(DB::table('form_schemas')->where('slug', 'like', 'community-member-details-%')->value('schema'), true);
+        $schema = $this->openedForm('community-member-details-'.strtolower($membership->organisation->uid));
         $ids = array_column($schema['fields'], 'id');
         $this->assertContains('proof__registration_number', $ids);
         $this->assertContains('proof__proof_document', $ids);

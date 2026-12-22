@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Http\Controllers;
 
+use Iquesters\Foundation\Activity\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -10,7 +11,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\MemberSchoolRecord;
-use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\OrganisationMenuItems;
@@ -47,14 +47,10 @@ class SchoolRecordController extends Controller
         $record = $this->record($request, $uid);
         // Not asked in this kind of community: no form to change them.
         abort_unless(CommunityCategories::hasSchoolRecords($record->organisation), 404);
-        $slug = SchoolForms::recordsSlug($record->organisation);
-        if (! DB::table('form_schemas')->where('slug', $slug)->exists()) {
-            SchoolForms::syncRecords($record->organisation);
-        }
 
         return view('community::members.school-edit', [
             'record' => $record,
-            'formId' => $slug,
+            'formId' => SchoolForms::recordsSlug($record->organisation),
             'formData' => ['uid' => $record->uid, 'school_records' => SchoolLevels::rows($record->schoolRecords)],
         ]);
     }
@@ -79,6 +75,7 @@ class SchoolRecordController extends Controller
             SchoolLevels::attach($record, $rows, $request->user()->id);
         });
         static::logInfo('School records saved', ['record' => $record->uid, 'by' => $request->user()->id]);
+        ActivityLog::record('community.school_records_changed', $record);
 
         return response()->json(['success' => true, 'message' => 'School records saved.']);
     }
@@ -155,9 +152,8 @@ class SchoolRecordController extends Controller
         $organisation->setMetaValue(SchoolLevels::META, json_encode($levels->sortBy('class')->values()->all(), JSON_UNESCAPED_UNICODE));
         $first = $request->input('first_year');
         $organisation->setMetaValue(SchoolLevels::META_FIRST_YEAR, $first !== null && $first !== '' ? (string) (int) $first : null);
-        ApplicationForm::syncOne($organisation);
-        SchoolForms::syncRecords($organisation);
         static::logInfo('School levels saved', ['organisation' => $organisation->uid, 'by' => $request->user()->id]);
+        ActivityLog::record('community.school_levels_changed', $organisation, [], (int) $organisation->id);
 
         return response()->json(['success' => true, 'message' => 'Levels saved. The application form now uses them.']);
     }
