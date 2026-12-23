@@ -96,7 +96,7 @@ class OrganisationMenuItemsTest extends TestCase
         $club = $this->makeOrganisation('Lakeside Runners');
         $admin = $this->makeUser('admin');
         OrganisationRoles::join($admin, $club, 'org-admin');
-        $this->actingAs($admin)->get('/community/membership-form')->assertRedirect("/community/membership-form/{$club->uid}");
+        $this->actingAs($admin)->get('/community/membership-form')->assertOk()->assertSee('Membership form of Lakeside Runners');
     }
 
     public function test_seeding_again_keeps_the_choice_and_turning_it_off_brings_the_community_menu_back(): void
@@ -129,8 +129,8 @@ class OrganisationMenuItemsTest extends TestCase
         // The same organisation as a school alumni association: School levels too.
         $club->setMetaValue(CommunityCategories::META, CommunityCategories::SCHOOL_ALUMNI);
         $this->assertTrue($admin->fresh()->can(OrganisationMenuItems::SCHOOL_LEVELS));
-        $this->actingAs($admin)->get('/community/school-levels')->assertRedirect("/community/school-levels/{$club->uid}");
-        $this->actingAs($admin)->get("/community/school-levels/{$club->uid}")->assertOk();
+        $this->actingAs($admin)->get('/community/school-levels')->assertOk()->assertSee('School levels of');
+        $this->actingAs($admin)->get("/community/school-levels/{$club->uid}")->assertRedirect('/community/school-levels');
 
         // An organiser of a school and a club sees School levels only while working in the school.
         $runners = $this->makeOrganisation('Hill Runners');
@@ -138,7 +138,7 @@ class OrganisationMenuItemsTest extends TestCase
         $this->actingAs($admin)->withSession([OrganisationContext::SESSION_KEY => $runners->uid]);
         $this->assertFalse($admin->fresh()->can(OrganisationMenuItems::SCHOOL_LEVELS));
         $this->get("/community/school-levels/{$runners->uid}")->assertNotFound();
-        $this->get('/community/school-levels')->assertRedirect("/community/school-levels/{$club->uid}");
+        $this->get('/community/school-levels')->assertOk()->assertSee('Choose an organisation first');
 
         // Members (no organiser role) never see it.
         $this->assertFalse($this->makeUser('user')->can(OrganisationMenuItems::SCHOOL_LEVELS));
@@ -150,7 +150,7 @@ class OrganisationMenuItemsTest extends TestCase
         $admin = $this->makeUser('admin');
         OrganisationRoles::join($admin, $club, 'org-admin');
 
-        $this->actingAs($admin)->get('/community/school-levels')->assertRedirect("/community/school-levels/{$club->uid}");
-        $this->actingAs($admin)->get("/community/school-levels/{$club->uid}")->assertOk();
+        $this->actingAs($admin)->get('/community/school-levels')->assertOk()->assertSee('School levels of');
+        $this->actingAs($admin)->get("/community/school-levels/{$club->uid}")->assertRedirect('/community/school-levels');
     }
 }

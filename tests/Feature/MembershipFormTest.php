@@ -12,6 +12,8 @@ use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Support\DirectoryFields;
+use Iquesters\Community\Support\MembershipApplication;
+use Iquesters\Community\Support\SchoolLevels;
 use Iquesters\Community\Tests\TestCase;
 use Iquesters\Foundation\Support\ConfProvider;
 use Iquesters\Organisation\Models\Organisation;
@@ -57,8 +59,8 @@ class MembershipFormTest extends TestCase
         $club = $this->makeOrganisation('Salt Lake Runners');
         $this->actingAs($this->adminOf($club));
 
-        $this->get('/community/membership-form')->assertRedirect("/community/membership-form/{$club->uid}");
-        $this->get("/community/membership-form/{$club->uid}")->assertOk()->assertSee('Not chosen yet')->assertSee('What you completed at the school');
+        $this->get('/community/membership-form')->assertOk()->assertSee('Membership form of '.$club->name);
+        $this->followingRedirects()->get("/community/membership-form/{$club->uid}")->assertOk()->assertSee('Not chosen yet')->assertSee('What you completed at the school');
 
         $this->putJson("/community/membership-form/{$club->uid}/category", ['category' => 'nonsense'])->assertStatus(422);
         $this->putJson("/community/membership-form/{$club->uid}/category", ['category' => 'sports'])->assertOk();
@@ -85,7 +87,7 @@ class MembershipFormTest extends TestCase
         $this->assertSame(['checkbox', ['5K', '10K']], [$distances['type'], array_column($distances['options'], 'value')]);
 
         $this->getJson("/community/membership-form/{$club->uid}/fields")->assertOk()->assertJsonCount(9, 'response_schema.data');
-        $this->get("/community/membership-form/{$club->uid}")->assertOk()->assertSee('Sports or fitness group')->assertSee('Distances you run');
+        $this->followingRedirects()->get("/community/membership-form/{$club->uid}")->assertOk()->assertSee('Sports or fitness group')->assertSee('Distances you run');
     }
 
     public function test_people_apply_with_the_organisations_own_questions(): void
@@ -171,7 +173,7 @@ class MembershipFormTest extends TestCase
         // A school's alumni with records, then a kind that keeps none (review of #17, P1).
         $club = $this->makeOrganisation('Old Boys');
         $record = MemberRecord::create(['organisation_id' => $club->id, 'name' => 'Ann Roy', 'source' => 'manual']);
-        \Iquesters\Community\Support\SchoolLevels::attach($record, [['level' => 'icse', 'year' => 2003]]);
+        SchoolLevels::attach($record, [['level' => 'icse', 'year' => 2003]]);
         CommunityCategories::apply($club, 'club');
         $this->actingAs($this->adminOf($club));
 
@@ -217,7 +219,7 @@ class MembershipFormTest extends TestCase
 
         // Put on hold and opened again: the ticks come back as ticks.
         $membership->forceFill(['status' => Membership::STATUS_ON_HOLD])->save();
-        $values = \Iquesters\Community\Support\MembershipApplication::prefill($user, $club, $membership->fresh());
+        $values = MembershipApplication::prefill($user, $club, $membership->fresh());
         $this->assertSame(['5K', '10K'], $values['distances']);
         $this->assertTrue($values['first_aid']);
 
@@ -277,5 +279,20 @@ class MembershipFormTest extends TestCase
         $this->actingAs($this->adminOf($this->makeOrganisation('Others')));
         $this->get("/community/membership-form/{$school->uid}")->assertNotFound();
         $this->putJson("/community/fields/{$field->uid}", ['label' => 'X', 'type' => 'text', 'status' => 'active'])->assertNotFound();
+    }
+
+    public function test_the_page_follows_the_organisation_chosen_in_the_header(): void
+    {
+        [$a, $b] = [$this->makeOrganisation('First Club'), $this->makeOrganisation('Second Club')];
+        $admin = $this->adminOf($a);
+        OrganisationRoles::join($admin, $b, 'org-admin');
+        $this->actingAs($admin);
+
+        foreach (['/community/membership-form' => 'Membership form of', '/community/school-levels' => 'School levels of'] as $page => $title) {
+            session()->forget(\Iquesters\Organisation\Support\OrganisationContext::SESSION_KEY);
+            $this->get($page)->assertOk()->assertSee('Choose an organisation first')->assertDontSee($title);
+            $this->get($page.'/'.$b->uid)->assertRedirect($page);
+            $this->get($page)->assertOk()->assertSee($title.' Second Club')->assertDontSee('First Club</a>', false);
+        }
     }
 }

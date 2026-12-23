@@ -2,13 +2,12 @@
 
 namespace Iquesters\Community\Http\Controllers;
 
-use Iquesters\Foundation\Activity\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Iquesters\Community\Models\CommunityField;
 use Iquesters\Community\Models\MemberRecord;
@@ -17,9 +16,10 @@ use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\FieldForms;
-use Iquesters\Community\Support\OrganisationResolver;
+use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\Foundation\System\Traits\Loggable;
+use Iquesters\Organisation\Http\Controllers\Concerns\FollowsHeaderOrganisation;
 use Iquesters\Organisation\Models\Organisation;
 
 /**
@@ -31,29 +31,27 @@ use Iquesters\Organisation\Models\Organisation;
  */
 class MembershipFormController extends Controller
 {
-    use Loggable;
+    use FollowsHeaderOrganisation, Loggable;
 
-    public function index(Request $request): RedirectResponse
+    /** The form of the organisation chosen in the header. */
+    public function index(Request $request): View
     {
-        $ids = CommunityAccess::manageableOrganisationIds($request->user());
-        $context = OrganisationResolver::context();
-        $organisation = $context && in_array((int) $context->id, $ids, true)
-            ? $context
-            : Organisation::query()->whereIn('id', $ids)->orderBy('name')->first();
-        abort_unless($organisation, 404, 'Create an organisation first.');
-
-        return redirect()->route('community.membership-form.edit', $organisation->uid);
+        return $this->forHeaderOrganisation($request, CommunityAccess::manageableOrganisationIds($request->user()), 'Membership form', fn (Organisation $o) => $this->page($o));
     }
 
-    public function edit(Request $request, string $uid): View
+    /** The older address, with the organisation in it. */
+    public function edit(Request $request, string $uid): View|RedirectResponse
     {
-        $organisation = $this->organisation($request, $uid);
+        return $this->openInHeader($request, $this->organisation($request, $uid), 'community.membership-form.index', fn (Organisation $o) => $this->page($o));
+    }
+
+    private function page(Organisation $organisation): View
+    {
         FieldForms::syncAll();
         $category = CommunityCategories::of($organisation);
 
         return view('community::members.membership-form', [
             'organisation' => $organisation,
-            'organisations' => Organisation::query()->whereIn('id', CommunityAccess::manageableOrganisationIds($request->user()))->orderBy('name')->get(['uid', 'name']),
             'category' => $category,
             'categoryLabel' => CommunityCategories::label($category),
             'categories' => CommunityCategories::all(),
@@ -216,10 +214,10 @@ class MembershipFormController extends Controller
             $choices = collect(preg_split('/\r\n|\r|\n/', (string) ($data['options'] ?? '')))
                 ->map(fn ($c) => trim(str_replace(',', ' ', $c)))->filter()->unique()->values()->all();
             if (count($choices) < 2) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['options' => 'Give at least two choices, one per line.']);
+                throw ValidationException::withMessages(['options' => 'Give at least two choices, one per line.']);
             }
             if (count($choices) > 30) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['options' => 'At most 30 choices.']);
+                throw ValidationException::withMessages(['options' => 'At most 30 choices.']);
             }
             // A choice kept as it was keeps its saved value (gender: "Male" stays male); none changed:
             // saved as they were, so the usual gender choices still come from master data.
