@@ -14,14 +14,6 @@
                         @unless ($ownLevels) These are the app's defaults until you save. @endunless
                     </p>
                 </div>
-                @if ($organisations->count() > 1)
-                    <div class="d-flex flex-wrap gap-1">
-                        @foreach ($organisations as $other)
-                            <a href="{{ route('community.school-levels.edit', $other->uid) }}"
-                               class="btn btn-sm {{ $other->uid === $organisation->uid ? 'btn-primary' : 'btn-outline-secondary' }}">{{ $other->name }}</a>
-                        @endforeach
-                    </div>
-                @endif
             </div>
 
             {{-- Form schema community-school-levels. --}}

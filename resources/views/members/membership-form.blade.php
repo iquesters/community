@@ -14,14 +14,6 @@
             <h5 class="fs-6 mb-1">Membership form of {{ $organisation->name }}</h5>
             <p class="text-muted small mb-0">What people answer when they join (on the website and in the app), and what members can change later.</p>
         </div>
-        @if ($organisations->count() > 1)
-            <div class="d-flex flex-wrap gap-1">
-                @foreach ($organisations as $other)
-                    <a href="{{ route('community.membership-form.edit', $other->uid) }}"
-                       class="btn btn-sm {{ $other->uid === $organisation->uid ? 'btn-primary' : 'btn-outline-secondary' }}">{{ $other->name }}</a>
-                @endforeach
-            </div>
-        @endif
     </div>
 
     {{-- The kind of community --}}

@@ -7,6 +7,7 @@ use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Services\Membership\MembershipService;
 use Iquesters\Community\Support\SchoolLevels;
 use Iquesters\Community\Tests\TestCase;
+use Iquesters\Organisation\Support\OrganisationProfile;
 
 /** Bug #22: members edit their own details; #17: the school pages give their forms the record's uid. */
 class MemberDetailsTest extends TestCase
@@ -79,7 +80,7 @@ class MemberDetailsTest extends TestCase
         $this->actingAs($this->makeUser('super-admin'));
         $record = $membership->memberRecord;
 
-        $this->get("/community/school-levels/{$organisation->uid}")->assertOk()
+        $this->followingRedirects()->get("/community/school-levels/{$organisation->uid}")->assertOk()
             ->assertSee('data-entity-uid="'.$organisation->uid.'"', false)
             ->assertSee('data-form-mode="view"', false);
         $this->get("/community/members/{$record->uid}/school/edit")->assertOk()
@@ -101,7 +102,7 @@ class MemberDetailsTest extends TestCase
         $this->putJson("/community/school-levels/{$organisation->uid}", ['levels' => $levels, 'first_year' => ''])->assertOk();
         $this->assertSame([1900, (int) now()->year], SchoolLevels::yearRange($organisation->fresh()));
         // Not on the organisation's public page.
-        $this->assertStringNotContainsString(SchoolLevels::META_FIRST_YEAR, json_encode(\Iquesters\Organisation\Support\OrganisationProfile::fields()));
+        $this->assertStringNotContainsString(SchoolLevels::META_FIRST_YEAR, json_encode(OrganisationProfile::fields()));
     }
 
     public function test_the_details_form_has_the_proof_fields_too(): void

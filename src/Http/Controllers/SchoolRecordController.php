@@ -2,7 +2,6 @@
 
 namespace Iquesters\Community\Http\Controllers;
 
-use Iquesters\Foundation\Activity\ActivityLog;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,10 +13,11 @@ use Iquesters\Community\Models\MemberSchoolRecord;
 use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\OrganisationMenuItems;
-use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\SchoolForms;
 use Iquesters\Community\Support\SchoolLevels;
+use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\System\Traits\Loggable;
+use Iquesters\Organisation\Http\Controllers\Concerns\FollowsHeaderOrganisation;
 use Iquesters\Organisation\Models\Organisation;
 
 /**
@@ -27,7 +27,7 @@ use Iquesters\Organisation\Models\Organisation;
  */
 class SchoolRecordController extends Controller
 {
-    use Loggable;
+    use FollowsHeaderOrganisation, Loggable;
 
     private const NOT_A_SCHOOL = 'School levels are for a school alumni association (set under Membership form).';
 
@@ -80,35 +80,30 @@ class SchoolRecordController extends Controller
         return response()->json(['success' => true, 'message' => 'School records saved.']);
     }
 
-    /** Sidebar "School levels": the organisation worked in, else the first one managed. */
-    public function levelsIndex(Request $request): RedirectResponse
+    /** Sidebar "School levels": those of the organisation chosen in the header. */
+    public function levelsIndex(Request $request): View
     {
         $ids = CommunityAccess::manageableOrganisationIds($request->user());
-        $context = OrganisationResolver::context();
         if (OrganisationMenuItems::on()) {
             // Organisations of many kinds: school levels are a school alumni association's.
-            $organisation = $context && in_array((int) $context->id, $ids, true) && CommunityCategories::isSchool($context)
-                ? $context
-                : Organisation::query()->whereIn('id', $ids)->orderBy('name')->get()->first(fn (Organisation $o) => CommunityCategories::isSchool($o));
-            abort_unless($organisation, 404, self::NOT_A_SCHOOL);
-        } else {
-            $organisation = $context && in_array((int) $context->id, $ids, true)
-                ? $context
-                : Organisation::query()->whereIn('id', $ids)->orderBy('name')->first();
-            abort_unless($organisation, 404, 'Create an organisation first.');
+            $ids = Organisation::query()->whereIn('id', $ids)->get()
+                ->filter(fn (Organisation $o) => CommunityCategories::isSchool($o))->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+            abort_if($ids === [], 404, self::NOT_A_SCHOOL);
         }
 
-        return redirect()->route('community.school-levels.edit', $organisation->uid);
+        return $this->forHeaderOrganisation($request, $ids, 'School levels', fn (Organisation $o) => $this->levelsPage($o));
     }
 
-    public function levelsEdit(Request $request, string $uid): View
+    /** The older address, with the organisation in it. */
+    public function levelsEdit(Request $request, string $uid): View|RedirectResponse
     {
-        $organisation = $this->organisation($request, $uid);
+        return $this->openInHeader($request, $this->organisation($request, $uid), 'community.school-levels.index', fn (Organisation $o) => $this->levelsPage($o));
+    }
 
+    private function levelsPage(Organisation $organisation): View
+    {
         return view('community::members.school-levels', [
             'organisation' => $organisation,
-            'organisations' => Organisation::query()->whereIn('id', CommunityAccess::manageableOrganisationIds($request->user()))->orderBy('name')->get()
-                ->filter(fn (Organisation $o) => ! OrganisationMenuItems::on() || CommunityCategories::isSchool($o))->values(),
             'formId' => SchoolForms::LEVELS,
             'formData' => ['uid' => $organisation->uid, 'levels' => SchoolLevels::for($organisation), 'first_year' => SchoolLevels::firstYear($organisation)],
             'ownLevels' => $organisation->getMetaValue(SchoolLevels::META) !== null,

@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (23 Dec): the organisation chosen in the header
+- **Membership form and School levels have no list of organisations any more:** they follow the one chosen at the top of the page, and ask to choose one when none is. The older addresses, with the organisation in them, choose it and open the page.
+- Needs organisation 2.8.
+
 ### Fixed (22 Dec): updating the database
 - **The conversion of membership answers can run again after it stopped halfway** (`php artisan migrate`), and so can undoing it: nothing is lost and nothing is there twice. A year or a date that can't be read becomes empty, instead of stopping it.
 
