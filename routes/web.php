@@ -23,7 +23,6 @@ Route::middleware('web')->group(function () use ($ulid) {
             Route::get('/membership', [ApplicationController::class, 'show'])->name('community.membership');
             // Members only (others are sent to Membership).
             Route::get('/directory', [ApplicationController::class, 'directoryPage'])->name('community.directory');
-            Route::get('/directory/data', [ApplicationController::class, 'directoryData'])->name('community.directory.data');
             // Multiple organisations: the choice form on Membership.
             Route::get('/membership/organisations', [ApplicationController::class, 'organisationOptions'])->name('community.membership.organisations');
             Route::post('/membership/organisation', [ApplicationController::class, 'chooseOrganisation'])->name('community.membership.organisation');
@@ -37,6 +36,10 @@ Route::middleware('web')->group(function () use ($ulid) {
             // Old address of the apply page.
             Route::get('/apply', [ApplicationController::class, 'legacy'])->name('community.apply.show');
         });
+
+        // The Directory table's rows, also where members use the public site (public_pages off):
+        // it is in the Organisation menu there. Who sees what is checked in the controller.
+        Route::get('/directory/data', [ApplicationController::class, 'directoryData'])->name('community.directory.data');
 
         // The applicant or a platform admin (checked in the controller).
         Route::get('/proofs/{uid}', [ApplicationProofController::class, 'download'])

@@ -12,6 +12,7 @@ use Iquesters\Community\Support\AdminMemberships;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\DirectoryFields;
+use Iquesters\Community\Support\Joining;
 use Iquesters\Community\Support\MembershipApplication;
 use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Community\Support\MembershipStanding;
@@ -52,7 +53,6 @@ class MembershipApiController extends Controller
         if (! $organisation) {
             return ApiResponse::notFound('Organisation not found.');
         }
-        $self = (bool) DirectoryFields::conf()->self_registration;
         $base = [
             'organisation' => ['uid' => $organisation->uid, 'name' => $organisation->name],
             'member_label' => DirectoryFields::conf()->member_label,
@@ -66,6 +66,7 @@ class MembershipApiController extends Controller
         ['status' => $status, 'reason' => $reason, 'paid' => $paid, 'order' => $order, 'in_order' => $inOrder]
             = MembershipStanding::of($user, $organisation, $membership);
 
+        $self = Joining::allows($organisation, $membership) || ($status === 'to_pay' && (bool) DirectoryFields::conf()->self_registration);
         // The form: to apply (none, rejected: afresh), to answer the admins (on hold), or to change
         // a paid one before going on to pay.
         $changing = $status === 'to_pay' && $order->isChangeable();
@@ -161,7 +162,7 @@ class MembershipApiController extends Controller
         if (! $organisation) {
             return ApiResponse::notFound('Organisation not found.');
         }
-        if (! DirectoryFields::conf()->self_registration || CommunityAccess::isPlatformAdmin($request->user())) {
+        if (CommunityAccess::isPlatformAdmin($request->user()) || ! Joining::allows($organisation, $this->memberships->current($request->user(), $organisation))) {
             return ApiResponse::validationError([], 'Joining is by invitation: please contact the organisers.');
         }
         $proofs = [];

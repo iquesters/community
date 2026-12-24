@@ -12,8 +12,10 @@ use Iquesters\Community\Support\AutoMembership;
 use Iquesters\Community\Support\CommunityCategories;
 use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Support\CommunityNotifications;
+use Iquesters\Community\Support\DirectoryButton;
 use Iquesters\Community\Support\EventMembershipDetails;
 use Iquesters\Community\Support\JoinButton;
+use Iquesters\Community\Support\Joining;
 use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Community\Support\OrderMemberships;
 use Iquesters\Community\Support\OrganisationMenuItems;
@@ -89,6 +91,8 @@ class CommunityServiceProvider extends BaseServiceProvider
 
         // The organisation's own forms (Start hosting, profile) ask what kind of community it is.
         CommunityCategories::registerQuestion();
+        // … and whether people can join as members.
+        Joining::registerQuestion();
 
         // Setting organisation_menu: Members, Applications and Membership form in the Organisation menu.
         OrganisationMenuItems::register();
@@ -97,6 +101,9 @@ class CommunityServiceProvider extends BaseServiceProvider
         if (class_exists(PublicPage::class)) {
             app(PublicPage::class)->action('membership',
                 fn ($organisation, $user) => JoinButton::for($organisation, $user), 10);
+            // Its approved members: the directory.
+            app(PublicPage::class)->action('directory',
+                fn ($organisation, $user) => DirectoryButton::for($organisation, $user), 15);
         }
 
         // People uploaded from a school's records become members when they sign in

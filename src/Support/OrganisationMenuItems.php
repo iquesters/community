@@ -11,7 +11,7 @@ use Spatie\Permission\Models\Role;
 /**
  * Setting organisation_menu: the organisers' member pages in the Organisation
  * menu (organisation module's OrganisationMenu), for apps where a community is
- * an organisation (e.g. Shoz): Members, Applications, Membership form, Bulk upload
+ * an organisation (e.g. Shoz): Members, Directory, Applications, Membership form, Bulk upload
  * and, for a school alumni association, School levels. The Community menu is then
  * hidden from everyone, super-admins too (they find the same pages under
  * Organisation; /module/community still opens). Off (the default, e.g. the alumni
@@ -106,6 +106,14 @@ final class OrganisationMenuItems
                 'label' => 'Members',
                 'table' => CommunitySeeder::MEMBER_TABLE,
                 'permission' => CommunitySeeder::MANAGE_PERMISSION,
+            ],
+            [
+                // What the members see of each other.
+                'key' => 'community-directory',
+                'icon' => 'fas fa-users',
+                'label' => 'Directory',
+                'table' => DirectoryTable::SLUG,
+                'permission' => CommunitySeeder::DIRECTORY_PERMISSION,
             ],
             [
                 // As in the Community menu: "Waiting" opens the table itself, the others filter it.

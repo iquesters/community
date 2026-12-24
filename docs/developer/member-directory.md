@@ -78,6 +78,12 @@ Web: `community.members.import.index | template | preview | store` (`/community/
 
 Order: one to pay first, then members, then the ones being checked, then ended memberships; by name within each.
 
+## The directory (apps and the public website)
+
+`GET /api/community/v1/me/directory/{organisation uid}?q=&page=` (Bearer token), for the organisation's approved members and super-admins (anyone else: 403). 25 a page, by name. Each item: `{uid, name, school, details: [{label, value}]}`: `school` a line such as *ICSE 2003 · ISC 2005* or `null`, `details` the fields of `directory_public_fields` that have a value; never an email or mobile. `q` finds a name, one of those fields' values or a school year. `meta`: `organisation {uid, name}` and `pagination {total, page, per_page, has_more}`.
+
+Approved members get a **Directory** button on the organisation's public page (`Support\DirectoryButton`, key `directory`). The rules are in `Support\MemberDirectory`, shared with the Directory table.
+
 ## Joining from an app
 
 `GET /api/community/v1/me/membership/{organisation uid}` (Bearer token) answers `{organisation, member_label, status, may_apply, reason, paid, price, order_uid, changing, form: {fields, submit_label}, file_fields, values}`.

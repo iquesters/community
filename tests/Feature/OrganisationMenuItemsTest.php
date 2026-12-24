@@ -22,7 +22,7 @@ use Iquesters\Organisation\Support\OrganisationRoles;
  */
 class OrganisationMenuItemsTest extends TestCase
 {
-    private const ITEMS = ['community-members', 'community-applications', 'community-membership-form', 'community-members-import', 'community-school-levels'];
+    private const ITEMS = ['community-members', 'community-directory', 'community-applications', 'community-membership-form', 'community-members-import', 'community-school-levels'];
 
     protected function setUp(): void
     {
