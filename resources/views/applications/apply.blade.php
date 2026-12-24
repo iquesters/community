@@ -9,11 +9,11 @@
     $status = $membership?->status;
     // The form shows for a first application, one on hold (send it again), or after a rejection (apply again).
     // Not while their membership is in an order being paid (e.g. with an event registration).
-    $showForm = $organisation && empty($inOrder) && (! $membership || in_array($status, [Membership::STATUS_ON_HOLD, Membership::STATUS_REJECTED], true) || ($changing ?? false));
+    $showForm = $organisation && $mayApply && empty($inOrder) && (! $membership || in_array($status, [Membership::STATUS_ON_HOLD, Membership::STATUS_REJECTED], true) || ($changing ?? false));
     $alert = [
         Membership::STATUS_APPLIED => ['info', 'fa-hourglass-half', 'Your application is waiting for a decision.', 'Application sent'],
         Membership::STATUS_ON_HOLD => ['warning', 'fa-circle-question', 'An administrator needs more from you. Update your application below and send it again.', 'More details needed'],
-        Membership::STATUS_REJECTED => ['danger', 'fa-circle-xmark', 'Your application was not accepted. You can apply again with more details.', 'Not accepted'],
+        Membership::STATUS_REJECTED => ['danger', 'fa-circle-xmark', 'Your application was not accepted.'.($mayApply ? ' You can apply again with more details.' : ''), 'Not accepted'],
     ][$status] ?? null;
     // A paid membership: where its payment is, instead of "waiting for a decision" (paying approves it).
     $order = $membershipOrder ?? null;

@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (24 Dec): the directory for members on the public website and in the apps
+- **`GET /api/community/v1/me/directory/{organisation uid}`** (`q`, `page`): an organisation's approved members, for its approved members only: name, school details and the fields of `directory_public_fields`, never an email or mobile.
+- **"Directory" on an organisation's public page**, for its approved members.
+- **Directory in the Organisation menu** (setting `organisation_menu`), after Members. It follows the organisation chosen at the top; with *All organisations*, the members of every one the person manages.
+- The Directory table also opens where `public_pages` is off.
+- After updating run `php artisan community:seed`.
+
+### Added (24 Dec): each organisation chooses whether people can join
+- **"Can people join as members?"** on the organisation's profile, *Start hosting* and the super-admin's organisation form: yes until its admins say no. No: no "Join as member" button on its public page (website and apps) and no form. An event whose registration includes membership still makes members. Members stay, and those who applied before can still answer or pay.
+
 ### Changed (23 Dec): the organisation chosen in the header
 - **Membership form and School levels have no list of organisations any more:** they follow the one chosen at the top of the page, and ask to choose one when none is. The older addresses, with the organisation in them, choose it and open the page.
 - Needs organisation 2.8.

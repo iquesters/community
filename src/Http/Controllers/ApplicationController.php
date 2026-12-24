@@ -6,7 +6,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Iquesters\Community\Models\ApplicationProof;
@@ -17,7 +16,9 @@ use Iquesters\Community\Support\AdminMemberships;
 use Iquesters\Community\Support\ApplicationForm;
 use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\DirectoryFields;
+use Iquesters\Community\Support\Joining;
 use Iquesters\Community\Support\DirectoryTable;
+use Iquesters\Community\Support\MemberDirectory;
 use Iquesters\Community\Support\MembershipApplication;
 use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Community\Support\OrganisationResolver;
@@ -27,6 +28,7 @@ use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Community\Support\MemberPhone;
 use Iquesters\Community\Support\CommunityForms;
+use Iquesters\Organisation\Support\OrganisationContext;
 use Iquesters\Organisation\Support\OrganisationPolicies;
 
 /**
@@ -45,7 +47,8 @@ class ApplicationController extends Controller
         }
         AdminMemberships::ensureFor($request->user());
 
-        $organisation = $this->organisation($request->query('organisation'))
+        $asked = $this->organisation($request->query('organisation'));
+        $organisation = $asked
             // Came through an organisation's public page or event (e.g. signed up from an event link): that one.
             ?? $this->organisation(OrganisationResolver::cameFrom()?->uid)
             // Multiple mode without a choice: the organisation they work in (header switcher),
@@ -66,9 +69,18 @@ class ApplicationController extends Controller
             ]);
         }
 
-        abort_unless((bool) DirectoryFields::conf()->self_registration, 404);
-
         $rejected = $membership?->status === Membership::STATUS_REJECTED;
+        // Already being paid (e.g. with an event registration): no application meanwhile.
+        $inOrder = $organisation && (! $membership || $rejected) ? MembershipPurchase::inOpenOrder($request->user(), $organisation) : null;
+        $mayApply = Joining::allows($organisation, $membership);
+        // One they didn't ask for, which takes no new members and has nothing of theirs: choose another.
+        if (! $asked && ! $mayApply && ! $membership && ! $inOrder && OrganisationResolver::isMultiple()) {
+            $organisation = null;
+            $mayApply = Joining::allows(null, null);
+        }
+        // Closed for new members: what they have there still shows, without the form.
+        abort_unless($mayApply || $membership || $inOrder, 404);
+
         // A paid membership: the order of this application (waiting for payment, or being checked).
         $paid = MembershipPurchase::paid($organisation);
         $product = $paid ? MembershipPurchase::product($organisation) : null;
@@ -86,9 +98,9 @@ class ApplicationController extends Controller
             'membershipPrice' => $product ? (float) $product->price : 0.0,
             'donationLimits' => $donationProduct ? $donationProduct->amountLimits() : null,
             'organisation' => $organisation,
-            // Already being paid (e.g. with an event registration): no application meanwhile.
-            'inOrder' => $organisation && (! $membership || $rejected) ? MembershipPurchase::inOpenOrder($request->user(), $organisation) : null,
-            'organisations' => OrganisationResolver::isMultiple() ? OrganisationResolver::choices() : collect(),
+            'inOrder' => $inOrder,
+            'mayApply' => $mayApply,
+            'organisations' => OrganisationResolver::isMultiple() ? Joining::among(OrganisationResolver::choices()) : collect(),
             'membership' => $membership?->load('proofs', 'histories'),
             'formId' => ApplicationForm::ensureFor($organisation),
             'memberLabel' => DirectoryFields::conf()->member_label,
@@ -110,6 +122,7 @@ class ApplicationController extends Controller
         if (! $organisation) {
             return $this->failed($request, 'Choose an organisation.');
         }
+        abort_unless(Joining::allows($organisation, $this->memberships->current($request->user(), $organisation)), 404);
 
         $proofs = [];
         foreach (ProofFields::all($organisation) as $proof) {
@@ -168,6 +181,10 @@ class ApplicationController extends Controller
         AdminMemberships::ensureFor($request->user());
         $organisation = $this->memberOrganisation($request);
         $table = DirectoryTable::uid();
+        // The table follows the organisation chosen at the top: choose the one asked for.
+        if ($organisation && $request->filled('organisation')) {
+            app(OrganisationContext::class)->set($request->user(), (string) $organisation->uid);
+        }
 
         // Members: the directory table; others (or before community:seed) Membership.
         return $organisation && $table ? redirect()->to(url("/list/{$table}")) : redirect()->route('community.membership');
@@ -176,23 +193,22 @@ class ApplicationController extends Controller
     /** The directory table's rows (data_url): approved members of the viewer's organisation. */
     public function directoryData(Request $request): JsonResponse
     {
-        $organisation = $this->memberOrganisation($request);
+        AdminMemberships::ensureFor($request->user());
+        // All organisations chosen at the top, by someone running several: the members of each of them.
+        $managed = OrganisationResolver::isMultiple() && ! $request->filled('organisation') && ! OrganisationResolver::context()
+            ? CommunityAccess::manageableOrganisationIds($request->user()) : [];
+        $ids = count($managed) > 1 ? $managed : array_filter([(int) $this->memberOrganisation($request)?->id]);
         // Not a member (yet): an empty directory saying why, not an error.
-        if (! $organisation) {
+        if ($ids === []) {
             return ApiResponse::success([], 'The directory shows the members of your organisation once your membership is approved.', 200, ['pagination' => ['total' => 0, 'offset' => 0, 'length' => 25]]);
         }
 
         $offset = max(0, (int) $request->query('offset', 0));
         $length = min(100, max(1, (int) $request->query('length', 25)));
         $request->merge(['q' => $request->query('search')]);
-        $page = $this->directory($organisation, $request, $offset, $length);
-        $public = array_column($this->publicFields(), 'id');
-
-        $rows = $page['rows']->map(function (MemberRecord $member) use ($public, $organisation) {
-            $values = $member->metas->pluck('meta_value', 'meta_key');
-
-            return ['uid' => $member->uid, 'name' => $member->name, 'school' => SchoolLevels::describe($organisation, $member->schoolRecords)] + collect($public)->mapWithKeys(fn ($id) => [$id => $values->get($id)])->all();
-        })->all();
+        $page = MemberDirectory::page($ids, $request, $offset, $length);
+        $fields = MemberDirectory::publicFields();
+        $rows = $page['rows']->map(fn (MemberRecord $member) => MemberDirectory::row($member, $fields))->all();
 
         return ApiResponse::success($rows, 'OK', 200, ['pagination' => ['total' => $page['total'], 'offset' => $offset, 'length' => $length]]);
     }
@@ -202,7 +218,7 @@ class ApplicationController extends Controller
     {
         return response()->json(['success' => true, 'data' => [
             ['value' => '', 'label' => 'Choose…'],
-            ...OrganisationResolver::choices()->map(fn ($o) => ['value' => $o->uid, 'label' => $o->name])->values()->all(),
+            ...Joining::among(OrganisationResolver::choices())->map(fn ($o) => ['value' => $o->uid, 'label' => $o->name])->values()->all(),
         ]]);
     }
 
@@ -235,80 +251,6 @@ class ApplicationController extends Controller
             ?? CommunityAccess::approvedMembership($request->user())?->organisation;
 
         return $organisation && CommunityAccess::approvedMembership($request->user(), (int) $organisation->id) ? $organisation : null;
-    }
-
-    /** Fields members see of each other besides the name (conf directory_public_fields). */
-    private function publicFields(): array
-    {
-        $ids = array_filter(array_map('trim', explode(',', (string) DirectoryFields::conf()->directory_public_fields)));
-
-        return collect(DirectoryFields::all())
-            ->whereIn('id', $ids)
-            ->reject(fn ($field) => in_array($field['id'], ['email', 'phone'], true))
-            ->values()
-            ->all();
-    }
-
-    /**
-     * Approved members of the organisation, searchable by name (q) and filtered by a public field.
-     *
-     * @return array{rows: Collection, total: int}
-     */
-    private function directory(Organisation $organisation, Request $request, int $offset = 0, int $length = 25): array
-    {
-        $search = trim((string) $request->input('q', ''));
-        $publicIds = array_column($this->publicFields(), 'id');
-        $like = '%'.addcslashes($search, '%_\\').'%';
-
-        $query = MemberRecord::query()
-            ->with(['metas', 'schoolRecords'])
-            ->where('organisation_id', $organisation->id)
-            ->where('status', '!=', 'deleted')
-            ->whereIn('id', Membership::query()
-                ->where('organisation_id', $organisation->id)
-                ->where('status', Membership::STATUS_APPROVED)
-                ->whereNotNull('member_record_id')
-                ->select('member_record_id'))
-            // The table's search: the name, a public field's value (e.g. the section), or a school year (e.g. 2005).
-            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)
-                ->orWhereExists(fn ($m) => $m->selectRaw('1')->from('member_record_metas')
-                    ->whereColumn('member_record_metas.ref_parent', 'member_records.id')
-                    ->whereIn('meta_key', $publicIds ?: ['-'])
-                    ->where('meta_value', 'like', $like))
-                ->when(ctype_digit($search), fn ($y) => $y->orWhereExists(fn ($s) => $s->selectRaw('1')->from('member_school_records')
-                    ->whereColumn('member_school_records.member_record_id', 'member_records.id')
-                    ->where('member_school_records.year', (int) $search)))))
-            // ?level=isc&year=2010: everyone of that batch.
-            ->when($request->filled('level') || $request->filled('year'), fn ($q) => $q->whereExists(fn ($s) => $s
-                ->selectRaw('1')->from('member_school_records')
-                ->whereColumn('member_school_records.member_record_id', 'member_records.id')
-                ->when($request->filled('level'), fn ($l) => $l->where('level', (string) $request->query('level')))
-                ->when($request->filled('year'), fn ($y) => $y->where('year', (int) $request->query('year')))))
-            ->when(in_array($request->query('field'), $publicIds, true) && $request->filled('value'), fn ($q) => $q->whereExists(fn ($m) => $m
-                ->selectRaw('1')->from('member_record_metas')
-                ->whereColumn('member_record_metas.ref_parent', 'member_records.id')
-                ->where('meta_key', $request->query('field'))
-                ->where('meta_value', (string) $request->query('value'))));
-
-        // A column header sorts by it (Name, or a public field); ?sort=city,name sorts by several (Shift-click).
-        $sorted = false;
-        foreach (array_filter(explode(',', (string) $request->query('sort', ''))) as $sort) {
-            $key = ltrim($sort, '-');
-            $direction = str_starts_with($sort, '-') ? 'desc' : 'asc';
-            if ($key === 'name') {
-                $query->orderBy('member_records.name', $direction);
-                $sorted = true;
-            } elseif (in_array($key, $publicIds, true)) {
-                $query->orderBy(\Illuminate\Support\Facades\DB::table('member_record_metas')->select('meta_value')
-                    ->whereColumn('member_record_metas.ref_parent', 'member_records.id')->where('meta_key', $key)->limit(1), $direction);
-                $sorted = true;
-            }
-        }
-        $sorted ? $query->orderBy('member_records.id') : $query->orderBy('member_records.name');
-
-        $total = (clone $query)->count();
-
-        return ['rows' => $query->skip($offset)->take($length)->get(), 'total' => $total];
     }
 
     private function organisation(?string $uid): ?Organisation

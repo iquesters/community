@@ -14,7 +14,8 @@ use Iquesters\Organisation\Models\Organisation;
  * module's PublicPage), for whoever is looking:
  *
  * - not signed in, or never applied (or rejected): "Join as member" → the
- *   membership form with this organisation chosen (signing in first when needed);
+ *   membership form with this organisation chosen (signing in first when needed); nothing when
+ *   people can't join it (Joining);
  * - an application waiting for the admins, or a membership waiting in an order
  *   (e.g. an event registration with membership, unpaid or its payment being
  *   checked): "Membership under review";
@@ -39,7 +40,7 @@ class JoinButton
         ];
 
         if (! $user) {
-            return (bool) DirectoryFields::conf()->self_registration ? $join : null;
+            return Joining::open($organisation) ? $join : null;
         }
         // Super-admins manage every organisation; they have no membership.
         if (CommunityAccess::isPlatformAdmin($user)) {
@@ -69,6 +70,6 @@ class JoinButton
             ];
         }
 
-        return (bool) DirectoryFields::conf()->self_registration ? $join : null;
+        return Joining::open($organisation) ? $join : null;
     }
 }

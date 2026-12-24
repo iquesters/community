@@ -10,6 +10,7 @@
 */
 
 use Illuminate\Support\Facades\Route;
+use Iquesters\Community\Http\Controllers\Api\DirectoryApiController;
 use Iquesters\Community\Http\Controllers\Api\MemberImportApiController;
 use Iquesters\Community\Http\Controllers\Api\MembershipApiController;
 use Iquesters\Foundation\Support\Uid;
@@ -32,4 +33,6 @@ Route::middleware('auth:sanctum')->prefix('me')->name('me.')->group(function () 
     Route::get('memberships', [MembershipApiController::class, 'index'])->name('memberships');
     Route::get('membership/{uid}', [MembershipApiController::class, 'show'])->where('uid', Uid::PATTERN)->name('membership.show');
     Route::post('membership/{uid}', [MembershipApiController::class, 'apply'])->where('uid', Uid::PATTERN)->middleware('throttle:10,1')->name('membership.apply');
+    // The organisation's directory, for its approved members.
+    Route::get('directory/{uid}', DirectoryApiController::class)->where('uid', Uid::PATTERN)->name('directory');
 });

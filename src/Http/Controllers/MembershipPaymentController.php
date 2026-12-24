@@ -6,7 +6,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Route;
+use Iquesters\Community\Models\Membership;
+use Iquesters\Community\Services\Membership\MembershipService;
 use Iquesters\Community\Support\CommunityForms;
+use Iquesters\Community\Support\Joining;
 use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Organisation\Models\Organisation;
 
@@ -17,6 +20,9 @@ class MembershipPaymentController extends Controller
     {
         abort_unless(MembershipPurchase::available(), 404);
         $organisation = Organisation::query()->where('uid', $uid)->where('status', 'active')->firstOrFail();
+        // Closed for new members: only a member, or someone who has applied, pays.
+        $membership = app(MembershipService::class)->current($request->user(), $organisation);
+        abort_unless($membership?->status === Membership::STATUS_APPROVED || Joining::allows($organisation, $membership), 404);
         // Within the donation product's limits (₹1 or more when it sets none).
         $offered = MembershipPurchase::donation($organisation);
         $limits = $offered && method_exists($offered, 'amountLimits') ? $offered->amountLimits() : ['min' => 1, 'max' => null];

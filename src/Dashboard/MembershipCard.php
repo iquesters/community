@@ -10,6 +10,7 @@ use Iquesters\Community\Models\MembershipPeriod;
 use Iquesters\Community\Support\AdminMemberships;
 use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\DirectoryFields;
+use Iquesters\Community\Support\Joining;
 use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Community\Support\OrganisationResolver;
 
@@ -41,7 +42,8 @@ class MembershipCard
             ->unique('organisation_id')
             ->values();
 
-        $canApply = (bool) DirectoryFields::conf()->self_registration && OrganisationResolver::available();
+        $canApply = (bool) DirectoryFields::conf()->self_registration && OrganisationResolver::available()
+            && (OrganisationResolver::isMultiple() || Joining::open(OrganisationResolver::default()));
         $multiple = OrganisationResolver::isMultiple();
         // A membership already in an order that isn't paid yet (e.g. with an event registration).
         $inOrder = MembershipPurchase::inOpenOrder($user);
@@ -50,7 +52,7 @@ class MembershipCard
         // "Join as a member" next to the one being paid; other organisations are on the Membership page).
         // Multiple mode: "Join another organisation" only while there is one they haven't joined or applied to.
         $joined = $memberships->where('status', '!=', Membership::STATUS_REJECTED)->pluck('organisation_id')->all();
-        $another = $multiple && OrganisationResolver::choices()->whereNotIn('id', $joined)->isNotEmpty();
+        $another = $multiple && Joining::among(OrganisationResolver::choices()->whereNotIn('id', $joined))->isNotEmpty();
         $offerApply = $canApply && ! $inOrder && ($multiple ? $another : ($memberships->isEmpty()
             || $memberships->first()->status === Membership::STATUS_REJECTED));
 
