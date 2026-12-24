@@ -82,7 +82,10 @@ final class MemberDirectory
                 $sorted = true;
             }
         }
-        $sorted ? $query->orderBy('member_records.id') : $query->orderBy('member_records.name');
+        if (! $sorted) {
+            $query->orderBy('member_records.name');
+        }
+        $query->orderBy('member_records.id'); // the same name twice: each on one page only
 
         $total = (clone $query)->count();
 

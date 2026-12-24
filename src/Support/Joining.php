@@ -51,7 +51,7 @@ class Joining
                 'label' => 'Can people join as members?',
                 'type' => 'select',
                 'options' => [['value' => 'yes', 'label' => 'Yes'], ['value' => 'no', 'label' => 'No']],
-                'helperText' => 'No: the public page has no "Join as member" button.',
+                'helperText' => 'No: the public page has no "Join as member" button. An event whose registration includes membership still makes members.',
             ],
             'rules' => fn () => ['string', Rule::in(['yes', 'no'])],
             'value' => fn (Organisation $organisation) => $organisation->getMetaValue(self::META) === 'no' ? 'no' : 'yes',

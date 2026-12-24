@@ -80,6 +80,18 @@ class DirectoryApiTest extends TestCase
             ->assertJsonPath('response_schema.data.0.name', 'Member 25')->assertJsonPath('response_schema.meta.pagination.has_more', false);
     }
 
+    public function test_people_with_the_same_name_are_each_on_one_page(): void
+    {
+        $a = $this->makeOrganisation('Alpha');
+        for ($i = 0; $i < 27; $i++) {
+            $last = $this->member($a, 'Deleted user', 2000);
+        }
+        Sanctum::actingAs($last);
+
+        $uids = fn (int $page) => array_column($this->getJson(self::API.$a->uid.'?page='.$page)->json('response_schema.data'), 'uid');
+        $this->assertCount(27, array_unique([...$uids(1), ...$uids(2)]));
+    }
+
     public function test_only_approved_members_of_that_organisation_get_it(): void
     {
         $a = $this->makeOrganisation('Alpha');
