@@ -89,12 +89,16 @@ final class MemberDirectory
         return ['rows' => $query->skip($offset)->take($length)->get(), 'total' => $total];
     }
 
-    /** A member as the others see them: uid, name, school and each public field by its id. */
-    public static function row(MemberRecord $member): array
+    /**
+     * A member as the others see them: uid, name, school and each public field by its id.
+     *
+     * @param  array  $fields  publicFields(), read once for all rows
+     */
+    public static function row(MemberRecord $member, array $fields): array
     {
         $values = $member->metas->pluck('meta_value', 'meta_key');
 
         return ['uid' => $member->uid, 'name' => $member->name, 'school' => SchoolLevels::describe($member->organisation, $member->schoolRecords)]
-            + collect(self::publicFields())->mapWithKeys(fn ($field) => [$field['id'] => $values[$field['id']] ?? null])->all();
+            + collect($fields)->mapWithKeys(fn ($field) => [$field['id'] => $values[$field['id']] ?? null])->all();
     }
 }

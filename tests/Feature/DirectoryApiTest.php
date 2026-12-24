@@ -9,6 +9,7 @@ use Iquesters\Community\Support\DirectoryButton;
 use Iquesters\Community\Tests\TestCase;
 use Iquesters\Foundation\Support\ConfProvider;
 use Iquesters\Organisation\Models\Organisation;
+use Iquesters\Organisation\Support\OrganisationRoles;
 use Laravel\Sanctum\Sanctum;
 
 /** An organisation's directory for its approved members: the API, the button and the table. */
@@ -112,5 +113,29 @@ class DirectoryApiTest extends TestCase
         $this->actingAs($this->makeUser('super-admin'))->getJson('/community/directory/data')->assertOk()
             ->assertJsonCount(2, 'response_schema.data')->assertJsonPath('response_schema.data.1.school', 'ICSE 1998');
         $this->getJson('/community/directory/data?organisation='.$a->uid)->assertOk()->assertJsonCount(1, 'response_schema.data')->assertJsonPath('response_schema.data.0.name', 'Ann Roy');
+    }
+
+    public function test_the_button_opens_that_organisations_members(): void
+    {
+        $a = $this->makeOrganisation('Alpha');
+        $b = $this->makeOrganisation('Beta');
+        $user = $this->member($a, 'Ann Roy', 2003);
+        $service = app(MembershipService::class);
+        \Iquesters\Community\Support\DirectoryTable::sync();
+        $service->approve($service->apply($user, $b, ['name' => 'Ann Beta', 'school_records' => [['level' => 'icse', 'year' => 2003]]]), null);
+
+        foreach ([[$a, 'Ann Roy'], [$b, 'Ann Beta']] as [$organisation, $name]) {
+            $this->actingAs($user)->get('/community/directory?organisation='.$organisation->uid)->assertRedirectContains('/list/');
+            $this->getJson('/community/directory/data')->assertOk()->assertJsonCount(1, 'response_schema.data')->assertJsonPath('response_schema.data.0.name', $name);
+        }
+    }
+
+    public function test_a_new_organisation_admin_is_in_the_directory_at_once(): void
+    {
+        $a = $this->makeOrganisation('Alpha');
+        $admin = $this->makeUser('user');
+        OrganisationRoles::join($admin, $a, 'org-admin');
+
+        $this->actingAs($admin)->getJson('/community/directory/data')->assertOk()->assertJsonCount(1, 'response_schema.data');
     }
 }

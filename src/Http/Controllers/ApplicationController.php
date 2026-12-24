@@ -28,6 +28,7 @@ use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Community\Support\MemberPhone;
 use Iquesters\Community\Support\CommunityForms;
+use Iquesters\Organisation\Support\OrganisationContext;
 use Iquesters\Organisation\Support\OrganisationPolicies;
 
 /**
@@ -46,7 +47,8 @@ class ApplicationController extends Controller
         }
         AdminMemberships::ensureFor($request->user());
 
-        $organisation = $this->organisation($request->query('organisation'))
+        $asked = $this->organisation($request->query('organisation'));
+        $organisation = $asked
             // Came through an organisation's public page or event (e.g. signed up from an event link): that one.
             ?? $this->organisation(OrganisationResolver::cameFrom()?->uid)
             // Multiple mode without a choice: the organisation they work in (header switcher),
@@ -67,9 +69,18 @@ class ApplicationController extends Controller
             ]);
         }
 
-        abort_unless(Joining::allows($organisation, $membership), 404);
-
         $rejected = $membership?->status === Membership::STATUS_REJECTED;
+        // Already being paid (e.g. with an event registration): no application meanwhile.
+        $inOrder = $organisation && (! $membership || $rejected) ? MembershipPurchase::inOpenOrder($request->user(), $organisation) : null;
+        $mayApply = Joining::allows($organisation, $membership);
+        // One they didn't ask for, which takes no new members and has nothing of theirs: choose another.
+        if (! $asked && ! $mayApply && ! $membership && ! $inOrder && OrganisationResolver::isMultiple()) {
+            $organisation = null;
+            $mayApply = Joining::allows(null, null);
+        }
+        // Closed for new members: what they have there still shows, without the form.
+        abort_unless($mayApply || $membership || $inOrder, 404);
+
         // A paid membership: the order of this application (waiting for payment, or being checked).
         $paid = MembershipPurchase::paid($organisation);
         $product = $paid ? MembershipPurchase::product($organisation) : null;
@@ -87,8 +98,8 @@ class ApplicationController extends Controller
             'membershipPrice' => $product ? (float) $product->price : 0.0,
             'donationLimits' => $donationProduct ? $donationProduct->amountLimits() : null,
             'organisation' => $organisation,
-            // Already being paid (e.g. with an event registration): no application meanwhile.
-            'inOrder' => $organisation && (! $membership || $rejected) ? MembershipPurchase::inOpenOrder($request->user(), $organisation) : null,
+            'inOrder' => $inOrder,
+            'mayApply' => $mayApply,
             'organisations' => OrganisationResolver::isMultiple() ? Joining::among(OrganisationResolver::choices()) : collect(),
             'membership' => $membership?->load('proofs', 'histories'),
             'formId' => ApplicationForm::ensureFor($organisation),
@@ -170,6 +181,10 @@ class ApplicationController extends Controller
         AdminMemberships::ensureFor($request->user());
         $organisation = $this->memberOrganisation($request);
         $table = DirectoryTable::uid();
+        // The table follows the organisation chosen at the top: choose the one asked for.
+        if ($organisation && $request->filled('organisation')) {
+            app(OrganisationContext::class)->set($request->user(), (string) $organisation->uid);
+        }
 
         // Members: the directory table; others (or before community:seed) Membership.
         return $organisation && $table ? redirect()->to(url("/list/{$table}")) : redirect()->route('community.membership');
@@ -178,6 +193,7 @@ class ApplicationController extends Controller
     /** The directory table's rows (data_url): approved members of the viewer's organisation. */
     public function directoryData(Request $request): JsonResponse
     {
+        AdminMemberships::ensureFor($request->user());
         // All organisations chosen at the top, by someone running several: the members of each of them.
         $managed = OrganisationResolver::isMultiple() && ! $request->filled('organisation') && ! OrganisationResolver::context()
             ? CommunityAccess::manageableOrganisationIds($request->user()) : [];
@@ -191,7 +207,8 @@ class ApplicationController extends Controller
         $length = min(100, max(1, (int) $request->query('length', 25)));
         $request->merge(['q' => $request->query('search')]);
         $page = MemberDirectory::page($ids, $request, $offset, $length);
-        $rows = $page['rows']->map(fn (MemberRecord $member) => MemberDirectory::row($member))->all();
+        $fields = MemberDirectory::publicFields();
+        $rows = $page['rows']->map(fn (MemberRecord $member) => MemberDirectory::row($member, $fields))->all();
 
         return ApiResponse::success($rows, 'OK', 200, ['pagination' => ['total' => $page['total'], 'offset' => $offset, 'length' => $length]]);
     }

@@ -267,6 +267,19 @@ class OrderMembershipsTest extends TestCase
         $this->actingAs($user)->postJson('/community/membership/'.$organisation->uid.'/pay')->assertStatus(422)->assertJsonPath('message', 'You have already paid this membership.');
     }
 
+    public function test_a_closed_organisation_sells_its_membership_to_its_members_only(): void
+    {
+        $organisation = $this->makeOrganisation();
+        $this->membershipProduct($organisation);
+        $service = app(\Iquesters\Community\Services\Membership\MembershipService::class);
+        $service->approve($service->apply($member = $this->makeUser(), $organisation, ['name' => 'Rahul Sen', 'school_records' => [['level' => 'icse', 'year' => 2003]]]), null);
+        $organisation->setMetaValue(\Iquesters\Community\Support\Joining::META, 'no');
+
+        $this->actingAs($this->makeUser())->postJson('/community/membership/'.$organisation->uid.'/pay')->assertNotFound();
+        $this->assertSame(0, Order::query()->count());
+        $this->actingAs($member)->postJson('/community/membership/'.$organisation->uid.'/pay')->assertOk();
+    }
+
     public function test_paid_online_with_no_admin_the_membership_is_approved_by_the_system(): void
     {
         $organisation = $this->makeOrganisation();

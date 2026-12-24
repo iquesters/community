@@ -9,6 +9,7 @@ use Iquesters\Community\Support\JoinButton;
 use Iquesters\Community\Support\Joining;
 use Iquesters\Community\Tests\TestCase;
 use Iquesters\Foundation\Support\ConfProvider;
+use Iquesters\Organisation\Support\OrganisationContext;
 use Iquesters\Organisation\Support\OrganisationProfile;
 use Iquesters\Organisation\Support\OrganisationQuestions;
 use Laravel\Sanctum\Sanctum;
@@ -71,6 +72,23 @@ class JoinOptionTest extends TestCase
         $this->postJson(self::API.$closed->uid, self::PERSON)->assertStatus(422);
         $this->assertDatabaseMissing('memberships', ['organisation_id' => $closed->id]);
         $this->postJson(self::API.$open->uid, self::PERSON)->assertOk();
+    }
+
+    public function test_what_people_have_at_a_closed_organisation_still_shows_without_the_form(): void
+    {
+        $closed = $this->makeOrganisation('Runners');
+        $service = app(MembershipService::class);
+        $rejected = $service->apply($user = $this->makeUser('user'), $closed, ['name' => 'Bina Das', 'school_records' => [['level' => 'icse', 'year' => 2003]]]);
+        $service->reject($rejected, $this->makeUser('super-admin')->id, 'No record found.');
+        $closed->setMetaValue(Joining::META, 'no');
+
+        $this->actingAs($user)->get('/community/membership?organisation='.$closed->uid)->assertOk()
+            ->assertSee('No record found.')->assertDontSee('You can apply again')->assertDontSee('Apply to Runners');
+        // Nothing of theirs there: 404 when asked for, else the organisations still open.
+        $this->actingAs($this->makeUser('user'))->get('/community/membership?organisation='.$closed->uid)->assertNotFound();
+        $this->makeOrganisation('TTV Alumni');
+        app(OrganisationContext::class)->rememberVisit($closed);
+        $this->get('/community/membership')->assertOk()->assertDontSee('Apply to Runners');
     }
 
     public function test_members_and_those_who_applied_before_are_not_affected(): void

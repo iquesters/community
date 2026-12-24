@@ -43,7 +43,7 @@ class DirectoryApiController extends Controller
         $fields = MemberDirectory::publicFields();
 
         $rows = $result['rows']->map(function (MemberRecord $member) use ($fields) {
-            $row = MemberDirectory::row($member);
+            $row = MemberDirectory::row($member, $fields);
 
             return [
                 'uid' => $row['uid'],
