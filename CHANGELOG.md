@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (28 Dec): messages through hooks
+- **Community says what happened with foundation's `Hook` and declares its 5 messages with `Messages`**, instead of calling `iquesters/notifications` itself. People get the same messages as before.
+- **Email is marked *Recommended* too** in *Notification settings*, for all of them but *Membership application received*.
+- `CommunityNotifications::available()`, `applied()`, `onHold()`, `rejected()`, `approved()` and `orderPlaced()` are gone: the hooks do it.
+- Needs foundation 2.9; with `iquesters/notifications`, 1.5.
+
 ### Added (24 Dec): the directory for members on the public website and in the apps
 - **`GET /api/community/v1/me/directory/{organisation uid}`** (`q`, `page`): an organisation's approved members, for its approved members only: name, school details and the fields of `directory_public_fields`, never an email or mobile.
 - **"Directory" on an organisation's public page**, for its approved members.

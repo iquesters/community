@@ -53,6 +53,18 @@ Moves allowed (`Membership::TRANSITIONS`): applied → on hold / approved / reje
 
 Approval status is separate from payment and validity, which come with membership periods (step 3).
 
+## Messages (`Support\CommunityNotifications`)
+
+Each is declared once with foundation's `Support\Messages` and sent when its hook is fired (`Support\Hook`). `iquesters/notifications` sends them; without it nothing is sent.
+
+| Hook (subject; data) | Message, to the member |
+|---|---|
+| `community.membership.applied` (membership) | `membership.applied` |
+| `community.membership.held` (membership; `note`) | `membership.on_hold` |
+| `community.membership.rejected` (membership; `note`) | `membership.rejected` |
+| `community.membership.approved` (membership; `validity`, in words) | `membership.approved` |
+| `community.membership.ordered` (order; `product`, `user`) | `membership.order_placed` |
+
 ## Bulk upload
 
 `MemberImportService`:

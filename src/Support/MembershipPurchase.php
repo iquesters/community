@@ -4,7 +4,9 @@ namespace Iquesters\Community\Support;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Route;
 use Iquesters\Community\Models\MembershipPeriod;
+use Iquesters\Foundation\Support\Hook;
 use Iquesters\Organisation\Models\Organisation;
 
 /**
@@ -47,7 +49,7 @@ class MembershipPurchase
     {
         $product = self::product($organisation);
 
-        return $product && (float) $product->price > 0 && \Illuminate\Support\Facades\Route::has('payment.pay');
+        return $product && (float) $product->price > 0 && Route::has('payment.pay');
     }
 
     /** The membership line (and the donation, if any) of an order. */
@@ -228,7 +230,7 @@ class MembershipPurchase
             'phone' => $person['phone'] ?? $user->phone ?? null,
         ], self::items($user, $organisation, $product, $donation, $approval, $person), ['prefix' => 'MEM', 'source' => 'membership', 'ref_type' => self::REF_TYPE]);
         // Only for a new order: going back to an unpaid one sends nothing again.
-        CommunityNotifications::orderPlaced($order, $product, $user);
+        Hook::fire('community.membership.ordered', $order, ['product' => $product, 'user' => $user]);
 
         return $order;
     }
