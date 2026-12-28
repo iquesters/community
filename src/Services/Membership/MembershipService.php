@@ -25,6 +25,7 @@ use Iquesters\Community\Support\ProofFields;
 use Iquesters\Community\Support\SchoolLevels;
 use Iquesters\Foundation\Activity\ActivityLog;
 use Iquesters\Foundation\Support\Author;
+use Iquesters\Foundation\Support\Hook;
 use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Foundation\System\Traits\Loggable;
 use Iquesters\Organisation\Models\Organisation;
@@ -105,7 +106,7 @@ class MembershipService
 
         static::logInfo('Membership application sent', ['membership' => $membership->uid, 'user_id' => $userId]);
         ActivityLog::record('community.membership_applied', $membership, [], null, $userId);
-        CommunityNotifications::applied($membership->fresh());
+        Hook::fire('community.membership.applied', $membership->fresh());
 
         return $membership->fresh();
     }
@@ -170,7 +171,7 @@ class MembershipService
         static::logInfo('Membership approved', ['membership' => $membership->uid, 'admin_id' => $adminId, 'linked' => (bool) $linkRecordUid]);
         // No admin: an online payment approved it.
         ActivityLog::record('community.membership_approved', $membership, ['linked_to_a_record' => (bool) $linkRecordUid], null, $adminId ?? Author::SYSTEM);
-        CommunityNotifications::approved($membership->fresh());
+        Hook::fire('community.membership.approved', $membership->fresh(), ['validity' => CommunityNotifications::validity($membership)]);
 
         return $membership->fresh();
     }
@@ -181,7 +182,7 @@ class MembershipService
         $this->assertCanMove($membership, Membership::STATUS_ON_HOLD);
         DB::transaction(fn () => $this->decide($membership, Membership::STATUS_ON_HOLD, $note, $adminId));
         ActivityLog::record('community.membership_held', $membership, [], null, $adminId);
-        CommunityNotifications::onHold($membership->fresh(), $note);
+        Hook::fire('community.membership.held', $membership->fresh(), ['note' => $note]);
 
         return $membership->fresh();
     }
@@ -193,7 +194,7 @@ class MembershipService
 
         static::logInfo('Membership rejected', ['membership' => $membership->uid, 'admin_id' => $adminId]);
         ActivityLog::record('community.membership_rejected', $membership, [], null, $adminId);
-        CommunityNotifications::rejected($membership->fresh(), $note);
+        Hook::fire('community.membership.rejected', $membership->fresh(), ['note' => $note]);
 
         return $membership->fresh();
     }
@@ -279,7 +280,7 @@ class MembershipService
             return $membership;
         });
         if ($membership) {
-            CommunityNotifications::approved($membership);
+            Hook::fire('community.membership.approved', $membership, ['validity' => CommunityNotifications::validity($membership)]);
         }
 
         if ($membership) {
