@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (30 Dec): the directory of an inactive organisation
+- **A super-admin working in an inactive organisation sees its directory.** It showed the members of the first active one. With no organisation chosen, its members can be opened too.
+
 ### Fixed (30 Dec): bulk upload for an inactive organisation
 - **A super-admin can upload members into an inactive organisation**, which they manage as any other since organisation 2.10. Before, it was missing in the upload's list. For everyone else, and for joining, only active ones are offered, as before.
 

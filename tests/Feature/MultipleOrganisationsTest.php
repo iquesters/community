@@ -3,10 +3,13 @@
 namespace Iquesters\Community\Tests\Feature;
 
 use Iquesters\Community\Enums\Module;
+use Iquesters\Community\Models\MemberRecord;
+use Iquesters\Community\Services\Membership\MembershipService;
 use Iquesters\Community\Support\CommunityForms;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Tests\TestCase;
 use Iquesters\Foundation\Support\ConfProvider;
+use Iquesters\Organisation\Support\OrganisationContext;
 
 /**
  * Multiple-organisation mode (the alumni app: one organisation per school).
@@ -53,6 +56,33 @@ class MultipleOrganisationsTest extends TestCase
         $this->assertNotContains('Closed School', OrganisationResolver::choices()->pluck('name')->all());
         $this->expectException(\InvalidArgumentException::class);
         OrganisationResolver::resolve($closed->uid);
+    }
+
+    public function test_a_super_admin_reads_the_directory_of_the_inactive_organisation_they_work_in(): void
+    {
+        $open = $this->makeOrganisation('Alpha');
+        $closed = $this->makeOrganisation('Beta');
+        $service = app(MembershipService::class);
+        foreach (['Ann Roy' => $open, 'Bob Sen' => $closed] as $name => $organisation) {
+            $service->approve($service->apply($this->makeUser('user'), $organisation, ['name' => $name, 'email' => strtolower(strtok($name, ' ')).'@example.test', 'phone' => '+919800000001', 'school_records' => [['level' => 'icse', 'year' => 2003]]]), null);
+        }
+        $closed->update(['status' => 'inactive']);
+        $super = $this->makeUser('super-admin');
+        $this->actingAs($super);
+        $names = fn () => array_column($this->getJson('/community/directory/data')->assertOk()->json('response_schema.data'), 'name');
+        $bob = MemberRecord::query()->where('name', 'Bob Sen')->sole()->uid;
+
+        // None chosen: everyone, and each can be opened.
+        $this->assertEqualsCanonicalizing(['Ann Roy', 'Bob Sen'], $names());
+        $this->getJson("/community/directory/data/{$bob}")->assertOk()->assertJsonPath('response_schema.data.name', 'Bob Sen');
+
+        // Working in the inactive one: its members, not the first active one's.
+        app(OrganisationContext::class)->set($super, (string) $closed->uid);
+        $this->assertSame(['Bob Sen'], $names());
+
+        // A member of the other organisation doesn't find him.
+        $this->actingAs(MemberRecord::query()->where('name', 'Ann Roy')->sole()->user);
+        $this->getJson("/community/directory/data/{$bob}")->assertNotFound();
     }
 
     public function test_the_school_they_came_through_is_already_chosen(): void

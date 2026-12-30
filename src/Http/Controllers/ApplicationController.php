@@ -268,12 +268,13 @@ class ApplicationController extends Controller
     private function memberOrganisation(Request $request): ?Organisation
     {
         // Super-admins see any organisation's directory (read-only): the one chosen,
-        // the one in the header switcher, else the first.
+        // the one in the header switcher (an inactive one too), else the first active one.
         if (CommunityAccess::isPlatformAdmin($request->user())) {
             $uid = $request->query('organisation') ?: OrganisationResolver::context()?->uid;
-            $query = Organisation::query()->where('status', 'active');
 
-            return ($uid ? (clone $query)->where('uid', $uid)->first() : null) ?? $query->orderBy('name')->first();
+            return $uid
+                ? Organisation::query()->where('status', '!=', 'deleted')->where('uid', $uid)->first()
+                : Organisation::query()->where('status', 'active')->orderBy('name')->first();
         }
 
         $organisation = $this->organisation($request->query('organisation'))
