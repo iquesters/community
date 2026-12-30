@@ -105,5 +105,5 @@ Approved members get a **Directory** button on the organisation's public page (`
 ## How the lists show a member
 
 - Member records: `member.summary` in the list, `member.details` opened (the view mode of the form `community-member-record`), from `Support\MemberCard::row()` and `details()`.
-- Directory: `directory.summary` and `directory.details`, from `MemberCard::directory()`: the name, the school years and the public fields only. One member: `GET /community/directory/data/{uid}`.
+- Directory: `directory.summary` and `directory.details`, from `MemberCard::directory()`: the picture or initials, the name, the school years and the public fields only. The API (`me/directory`) has no picture. One member: `GET /community/directory/data/{uid}`.
 - How a component is written: user-interface's `docs/record-components.md`.

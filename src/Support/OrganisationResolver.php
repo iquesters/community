@@ -10,7 +10,7 @@ use Iquesters\Organisation\Models\Organisation;
  *
  * - single mode: the configured organisation (default_organisation_uid), else
  *   the first active one, else none (records without an organisation);
- * - multiple mode: the one the admin picks, which must be active.
+ * - multiple mode: the one the admin picks, of those they manage (an inactive one: super-admins only).
  */
 class OrganisationResolver
 {
@@ -21,13 +21,12 @@ class OrganisationResolver
 
     /**
      * Organisations to pick from (multiple mode). $allowedIds: only these
-     * (an organisation admin's); null: every active one.
+     * (those the admin manages: a super-admin's inactive ones too); null: every active one.
      */
     public static function choices(?array $allowedIds = null): Collection
     {
         return Organisation::query()
-            ->where('status', 'active')
-            ->when($allowedIds !== null, fn ($q) => $q->whereIn('id', $allowedIds))
+            ->when($allowedIds !== null, fn ($q) => $q->whereIn('id', $allowedIds), fn ($q) => $q->where('status', 'active'))
             ->orderBy('name')
             ->get(['id', 'uid', 'name']);
     }
@@ -37,7 +36,7 @@ class OrganisationResolver
      */
     public static function resolve(?string $organisationUid, ?array $allowedIds = null): Organisation
     {
-        $organisation = self::find($organisationUid);
+        $organisation = self::find($organisationUid, $allowedIds);
 
         if ($allowedIds !== null && ! in_array((int) $organisation->id, $allowedIds, true)) {
             throw new \InvalidArgumentException("You don't manage this organisation.");
@@ -46,11 +45,12 @@ class OrganisationResolver
         return $organisation;
     }
 
-    private static function find(?string $organisationUid): Organisation
+    private static function find(?string $organisationUid, ?array $allowedIds): Organisation
     {
         if (self::isMultiple()) {
             $organisation = $organisationUid
-                ? Organisation::query()->where('uid', $organisationUid)->where('status', 'active')->first()
+                // One that is not theirs is refused by resolve().
+                ? Organisation::query()->where('uid', $organisationUid)->when($allowedIds === null, fn ($q) => $q->where('status', 'active'))->first()
                 : null;
 
             if (! $organisation) {
@@ -103,14 +103,14 @@ class OrganisationResolver
 
     /**
      * Options for the directory form's organisation select: the default one in
-     * single mode, every active one in multiple mode. The first option has no
+     * single mode, every active one (or those allowed) in multiple mode. The first option has no
      * value: "Choose…", or the reason there is nothing to choose.
      *
      * @return array<int, array{value: int|string, label: string}>
      */
     public static function options(?array $allowedIds = null): array
     {
-        $organisations = (self::isMultiple() ? self::choices() : collect([self::default()])->filter())
+        $organisations = (self::isMultiple() ? self::choices($allowedIds) : collect([self::default()])->filter())
             ->when($allowedIds !== null, fn ($list) => $list->whereIn('id', $allowedIds))
             ->values();
 

@@ -10,7 +10,7 @@ use Iquesters\Community\Models\MemberRecord;
 /**
  * What the lists of members show ready to read, for their record components: Member records
  * ("member.summary", "member.details": for admins) and the Directory ("directory.summary",
- * "directory.details": for members, the name, the school years and the public fields only).
+ * "directory.details": for members, the picture, the name, the school years and the public fields only).
  */
 final class MemberCard
 {
@@ -20,13 +20,11 @@ final class MemberCard
     /** A row of Member records. */
     public static function row(MemberRecord $record): array
     {
-        $user = $record->user_id ? $record->user : null;
-
         return [
             'login_label' => $record->user_id ? 'On the app' : 'Not on the app',
             // Its badge: a variant of user-interface's badge component.
             'login_tone' => $record->user_id ? 'active' : 'inactive',
-            'picture' => $user && method_exists($user, 'pictureUrl') ? $user->pictureUrl() : null,
+            'picture' => self::picture($record),
             'source_label' => $record->source ? Str::ucfirst(str_replace('_', ' ', $record->source)) : null,
         ];
     }
@@ -41,19 +39,30 @@ final class MemberCard
     }
 
     /**
-     * For the directory, in its row and opened.
+     * For the directory page, in its row and opened. The API (shoz.in, the app) has MemberDirectory::row() only.
      *
      * @param  array  $fields  MemberDirectory::publicFields(), read once for all rows
      * @param  array  $row  MemberDirectory::row()
      */
-    public static function directory(array $fields, array $row): array
+    public static function directory(MemberRecord $member, array $fields, array $row): array
     {
         $list = self::fields($fields, $row);
 
         return [
+            'picture' => self::picture($member),
+            // Opened: never a page with only a name, where the community asks about the school.
+            'school_label' => ($row['school'] ?? null) ?: (CommunityCategories::hasSchoolRecords($member->organisation) ? 'No school details yet' : null),
             'fields_list' => $list,
             'about_label' => collect($list)->take(self::IN_ROW)->map(fn (array $field) => "{$field['label']}: {$field['value']}")->implode(' · ') ?: null,
         ];
+    }
+
+    /** The picture of the member's account, if they are on the app and have one. */
+    private static function picture(MemberRecord $record): ?string
+    {
+        $user = $record->user_id ? $record->user : null;
+
+        return $user && method_exists($user, 'pictureUrl') ? $user->pictureUrl() : null;
     }
 
     /** @return list<array{label: string, value: string}> the fields that have a value, a choice as people read it (male: Male) */

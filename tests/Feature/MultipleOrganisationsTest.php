@@ -4,6 +4,7 @@ namespace Iquesters\Community\Tests\Feature;
 
 use Iquesters\Community\Enums\Module;
 use Iquesters\Community\Support\CommunityForms;
+use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Tests\TestCase;
 use Iquesters\Foundation\Support\ConfProvider;
 
@@ -36,6 +37,22 @@ class MultipleOrganisationsTest extends TestCase
         $this->get('/community/membership?organisation='.$ttv->uid)->assertOk()
             ->assertSee('Apply to TTV Alumni')
             ->assertSee('id="community-membership-application-'.strtolower($ttv->uid).'"', false);
+    }
+
+    public function test_only_a_super_admin_uploads_into_an_inactive_organisation(): void
+    {
+        $closed = $this->makeOrganisation('Closed School');
+        $closed->update(['status' => 'inactive']);
+        $names = fn () => array_column($this->getJson('/community/members/import/organisations')->assertOk()->json('data'), 'label');
+
+        $this->actingAs($this->makeUser('super-admin'));
+        $this->assertContains('Closed School', $names());
+        $this->assertSame($closed->id, OrganisationResolver::resolve($closed->uid, [$closed->id])->id);
+
+        // Joining: not offered, nor accepted.
+        $this->assertNotContains('Closed School', OrganisationResolver::choices()->pluck('name')->all());
+        $this->expectException(\InvalidArgumentException::class);
+        OrganisationResolver::resolve($closed->uid);
     }
 
     public function test_the_school_they_came_through_is_already_chosen(): void

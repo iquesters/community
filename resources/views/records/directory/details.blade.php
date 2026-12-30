@@ -1,13 +1,14 @@
 {{--
-    Record component "directory.details": a member opened in the Directory: the name, the school years
-    and every public field; never an email or mobile. Filled in the browser from
+    Record component "directory.details": a member opened in the Directory: the picture (or initials),
+    the name, the school years and every public field; never an email or mobile. Filled in the browser from
     /community/directory/data/{uid} (Support\MemberCard; see user-interface docs/record-components.md).
 --}}
 @use('Iquesters\UserInterface\Support\RecordParts')
 @php
     $bindings = [
         '__NAME__' => ['type' => 'text', 'paths' => ['name'], 'fallback' => '—', 'skeleton' => '11rem'],
-        '__SCHOOL__' => ['type' => 'template', 'fields' => ['value' => ['paths' => ['school']]], 'condition' => 'value', 'fallback_template' => '', 'skeleton' => '100%',
+        '__PICTURE__' => RecordParts::picture(['picture'], ['name'], [], 72),
+        '__SCHOOL__' => ['type' => 'template', 'fields' => ['value' => ['paths' => ['school_label']]], 'condition' => 'value', 'fallback_template' => '', 'skeleton' => '100%',
             'template' => RecordParts::section('graduation-cap', 'At school', '<div class="fw-semibold">__VALUE__</div>', ['tone' => 'primary'])],
         '__FIELDS__' => ['type' => 'list', 'paths' => ['fields_list'], 'fallback_template' => '',
             'template' => RecordParts::section('circle-info', 'Details', '__ITEMS__', ['flush' => true]),
@@ -18,7 +19,7 @@
     ];
 @endphp
 <div class="d-grid gap-3 small">
-    <h4 class="mb-0 fw-semibold text-break">__NAME__</h4>
+    <x-userinterface::record-header title="__NAME__" picture="__PICTURE__" badge="" />
 
     __SCHOOL__
 

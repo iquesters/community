@@ -25,6 +25,7 @@ use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\ProofFields;
 use Iquesters\Community\Support\SchoolLevels;
+use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Community\Support\MemberPhone;
@@ -205,6 +206,8 @@ class ApplicationController extends Controller
         $request->merge(['q' => $request->query('search')]);
         $page = MemberDirectory::page($ids, $request, $offset, $length);
         $fields = MemberDirectory::publicFields();
+        // For the pictures: one query for the page, not one a person.
+        $page['rows']->loadMissing(method_exists(UserModel::name(), 'metas') ? 'user.metas' : 'user');
         $rows = $page['rows']->map(fn (MemberRecord $member) => $this->directoryRow($member, $fields))->all();
 
         return ApiResponse::success($rows, 'OK', 200, ['pagination' => ['total' => $page['total'], 'offset' => $offset, 'length' => $length]]);
@@ -237,7 +240,7 @@ class ApplicationController extends Controller
     {
         $row = MemberDirectory::row($member, $fields);
 
-        return $row + MemberCard::directory($fields, $row);
+        return $row + MemberCard::directory($member, $fields, $row);
     }
 
     /** Options of the organisation choice (multiple-organisation mode). */

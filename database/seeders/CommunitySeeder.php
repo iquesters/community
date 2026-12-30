@@ -98,7 +98,7 @@ class CommunitySeeder extends BaseSeeder
                                 'responsive' => true,
                             ],
                         ],
-                        'default_view_mode' => 'table',
+                        'default_view_mode' => 'inbox',
                     ],
                 ],
             ],
@@ -332,7 +332,11 @@ class CommunitySeeder extends BaseSeeder
         }
         $schema['record'] = self::MEMBER_RECORD_SECTIONS;
         // An admin's own row component stays.
-        $schema['row_component'] = ($schema['row_component'] ?? null) ?: self::MEMBER_ROW;
+        // With its row component it opens in split view, where the rows show; a view an admin chooses later stays.
+        if (empty($schema['row_component'])) {
+            $schema['row_component'] = self::MEMBER_ROW;
+            $schema['default_view_mode'] = 'inbox';
+        }
         $schema['data_url'] = '/community/members/data';
         DB::table('table_schemas')->where('id', $row->id)->update([
             'description' => self::MEMBER_TABLE_DESCRIPTION,
