@@ -128,8 +128,17 @@ class CommunityAccessTest extends TestCase
         $this->assertSame(['Ann Roy'], array_column($this->getJson('/community/directory/data?search=1962')->json('response_schema.data'), 'name'));
         $this->assertSame(['Bob Sen'], array_column($this->getJson('/community/directory/data?level=icse&year=1970')->json('response_schema.data'), 'name'));
 
+        // Opened: the name, the school years and the public fields; never an email or phone.
+        $bobs = collect($this->getJson('/community/directory/data')->json('response_schema.data'))->firstWhere('name', 'Bob Sen')['uid'];
+        $record = $this->getJson("/community/directory/data/{$bobs}")->assertOk()->assertJsonMissing(['email' => 'bob@example.test'])->json('response_schema.data');
+        $this->assertSame(['Bob Sen', 'ICSE 1970'], [$record['name'], $record['school']]);
+        $this->assertStringNotContainsString('example.test', json_encode($record));
+        // Someone who is only in the school's data isn't in the directory.
+        $this->getJson('/community/directory/data/'.MemberRecord::query()->where('name', 'Only In Records')->sole()->uid)->assertNotFound();
+
         // Not a member: no rows, and the page sends them to Membership.
         $this->actingAs($this->makeUser('user'));
+        $this->getJson("/community/directory/data/{$bobs}")->assertNotFound();
         $this->getJson('/community/directory/data')->assertOk()->assertJsonCount(0, 'response_schema.data'); // not a member: empty, not an error
         $this->get('/community/directory')->assertRedirect('/community/membership');
     }

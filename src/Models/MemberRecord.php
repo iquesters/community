@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Iquesters\Foundation\System\Traits\HasMetas;
+use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Foundation\Support\Uid;
 
@@ -70,5 +71,11 @@ class MemberRecord extends Model
     public function organisation(): BelongsTo
     {
         return $this->belongsTo(Organisation::class);
+    }
+
+    /** Their account, once they are on the app. */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(UserModel::name());
     }
 }

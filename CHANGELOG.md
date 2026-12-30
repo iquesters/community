@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (30 Dec): Members and the Directory are easier to read
+- **Member records**: each person with picture or initials, whether they are on the app as a badge, school years, email and phone (record component `member.summary`). Opened (`member.details`, the view mode of the form): contact details to tap, *At school*, *Answers* and every field that is filled in. *Edit* opens the form as before.
+- **Directory**: each member with the school years and the public fields (`directory.summary`); a member can be opened (`directory.details`), with all public fields. Never an email or phone.
+- **`GET /community/directory/data/{uid}`**: one member of the directory, for those who may see the list; anyone else, and someone who is not in the directory, 404.
+- The lists read their organisations and pictures in one query each.
+- Needs user-interface 2.16. Run `php artisan community:seed`: it gives the lists their components; a row component an admin set stays.
+
 ### Changed (28 Dec): messages through hooks
 - **Community says what happened with foundation's `Hook` and declares its 5 messages with `Messages`**, instead of calling `iquesters/notifications` itself. People get the same messages as before.
 - **Email is marked *Recommended* too** in *Notification settings*, for all of them but *Membership application received*.

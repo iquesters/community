@@ -89,6 +89,16 @@ class CommunityServiceProvider extends BaseServiceProvider
                 : null, 'Change membership');
         }
 
+        // Record components its lists name (user-interface).
+        $registry = 'Iquesters\UserInterface\Support\RecordComponents';
+        if (class_exists($registry)) {
+            $components = $this->app->make($registry);
+            $components->register('member.summary', 'community::records.member.summary', 'summary', 'Member (picture, on the app, school years, email, mobile)');
+            $components->register('member.details', 'community::records.member.details', 'details', 'Member with contact details, school records and answers');
+            $components->register('directory.summary', 'community::records.directory.summary', 'summary', 'Directory entry (name, school years, public fields)');
+            $components->register('directory.details', 'community::records.directory.details', 'details', 'Directory entry with every public field');
+        }
+
         // The organisation's own forms (Start hosting, profile) ask what kind of community it is.
         CommunityCategories::registerQuestion();
         // … and whether people can join as members.

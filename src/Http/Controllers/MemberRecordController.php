@@ -13,6 +13,8 @@ use Illuminate\Validation\Rule;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\DirectoryFields;
+use Iquesters\Community\Support\MemberCard;
+use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Community\Support\MemberValue;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\SchoolLevels;
@@ -32,7 +34,7 @@ class MemberRecordController extends Controller
 
     public function data(Request $request): JsonResponse
     {
-        $query = MemberRecord::query()->with(['metas', 'schoolRecords', 'organisation:id,name'])
+        $query = MemberRecord::query()->with(['metas', 'schoolRecords', 'organisation:id,name', 'organisation.metas', 'user', ...(method_exists(UserModel::name(), 'metas') ? ['user.metas'] : [])])
             ->whereIn('organisation_id', $this->organisationIds($request))
             ->where('status', '!=', 'deleted');
 
@@ -75,7 +77,9 @@ class MemberRecordController extends Controller
 
     public function record(Request $request, string $uid): JsonResponse
     {
-        return ApiResponse::success($this->row($this->find($request, $uid)));
+        $record = $this->find($request, $uid);
+
+        return ApiResponse::success($this->row($record) + MemberCard::details($record));
     }
 
     public function store(Request $request): JsonResponse
@@ -197,6 +201,7 @@ class MemberRecordController extends Controller
             'source' => $record->source,
             'school' => SchoolLevels::describe($record->organisation, $record->schoolRecords),
             'has_login' => $record->user_id ? 'Yes' : 'No',
+            ...MemberCard::row($record),
             // Its organisation asks its own questions: the record shows an Answers section.
             'own_questions' => \Iquesters\Community\Support\CommunityCategories::of($record->organisation) ? '1' : '0',
             // Its kind of community keeps school records: the record shows At school.

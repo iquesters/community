@@ -40,4 +40,25 @@ class MemberRecordsTest extends TestCase
         $this->assertSame('+919830012345', $ann->fresh()->phone);
         $this->putJson("/community/members/{$theirs->uid}", ['organisation_id' => $mine->id, 'name' => 'Nope'])->assertNotFound();
     }
+
+    public function test_a_member_in_the_list_and_opened(): void
+    {
+        $organisation = $this->makeOrganisation('Mine');
+        $admin = $this->makeUser('admin');
+        OrganisationRoles::join($admin, $organisation, 'org-admin');
+        $login = $this->makeUser('user');
+        $ann = MemberRecord::create(['organisation_id' => $organisation->id, 'name' => 'Ann Roy', 'source' => 'bulk_upload', 'user_id' => $login->id]);
+        $ann->setMetaValue('section', 'B');
+        $ann->setMetaValue('gender', 'female');
+        MemberRecord::create(['organisation_id' => $organisation->id, 'name' => 'Bob Sen', 'source' => 'bulk_upload']);
+        $this->actingAs($admin);
+
+        $rows = collect($this->getJson('/community/members/data')->assertOk()->json('response_schema.data'))->keyBy('name');
+        $this->assertSame([['On the app', 'active'], ['Not on the app', 'inactive']], array_map(fn ($name) => [$rows[$name]['login_label'], $rows[$name]['login_tone']], ['Ann Roy', 'Bob Sen']));
+        $record = $this->getJson("/community/members/data/{$ann->uid}")->assertOk()->json('response_schema.data');
+        $this->assertSame(['Gender' => 'Female', 'Section' => 'B'], collect($record['fields_list'])->sortBy('label')->pluck('value', 'label')->all());
+        $this->assertSame('Bulk upload', $record['source_label']);
+        // The form's own values stay beside them.
+        $this->assertSame('female', $record['gender']);
+    }
 }

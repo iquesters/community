@@ -35,6 +35,8 @@ class DirectoryTable
         return [
             'entity' => 'member_records',
             'data_url' => self::DATA_URL,
+            'row_component' => 'directory.summary',
+            'record' => [['component' => 'directory.details']],
             'dt-options' => [
                 'columns' => $columns,
                 'options' => ['pageLength' => 25, 'order' => [], 'responsive' => true],

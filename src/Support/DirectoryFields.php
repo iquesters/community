@@ -270,19 +270,31 @@ class DirectoryFields
     /** Allowed values of a select / radio field: its own options, or the master data list it names. */
     private static function options(array $field): array
     {
+        return array_map('strval', array_keys(self::choices($field)));
+    }
+
+    /** @param array $field one of all(): its choices as people read them, value => label */
+    public static function choiceLabels(array $field): array
+    {
+        return self::choices((array) $field['field']);
+    }
+
+    private static function choices(array $field): array
+    {
         $source = (array) ($field['optionsFrom'] ?? []);
         if (empty($field['options']) && ! empty($source['master_data'])) {
-            return array_column(FormSchemaOptions::resolve(['empty' => null] + $source), 'value');
+            return array_column(FormSchemaOptions::resolve(['empty' => null] + $source), 'label', 'value');
         }
-        $values = [];
+        $choices = [];
         foreach ((array) ($field['options'] ?? []) as $key => $option) {
             if (is_array($option)) {
-                $values[] = (string) ($option['value'] ?? $option['id'] ?? $key);
+                $value = (string) ($option['value'] ?? $option['id'] ?? $key);
+                $choices[$value] = (string) ($option['label'] ?? $value);
             } else {
-                $values[] = is_string($key) ? $key : (string) $option;
+                $choices[is_string($key) ? $key : (string) $option] = (string) $option;
             }
         }
 
-        return $values;
+        return $choices;
     }
 }

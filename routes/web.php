@@ -40,6 +40,7 @@ Route::middleware('web')->group(function () use ($ulid) {
         // The Directory table's rows, also where members use the public site (public_pages off):
         // it is in the Organisation menu there. Who sees what is checked in the controller.
         Route::get('/directory/data', [ApplicationController::class, 'directoryData'])->name('community.directory.data');
+        Route::get('/directory/data/{uid}', [ApplicationController::class, 'directoryRecord'])->where('uid', $ulid)->name('community.directory.record');
 
         // The applicant or a platform admin (checked in the controller).
         Route::get('/proofs/{uid}', [ApplicationProofController::class, 'download'])

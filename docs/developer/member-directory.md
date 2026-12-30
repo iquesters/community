@@ -101,3 +101,9 @@ Approved members get a **Directory** button on the organisation's public page (`
 `GET /api/community/v1/me/membership/{organisation uid}` (Bearer token) answers `{organisation, member_label, status, may_apply, reason, paid, price, order_uid, changing, form: {fields, submit_label}, file_fields, values}`.
 `status`: `none`, `member`, `under_review` (the admins are checking it; on hold: `may_apply` to send it again), `to_pay` (a paid one waiting for payment; `changing` while it may still change), `payment_checking`, `in_order` (being paid with something else, e.g. an event registration), `rejected` (may apply afresh).
 `POST` the same path with the form (multipart when a proof is a file) applies: `{status, order_uid, to_pay, message}`; pay `order_uid` with the payment API. 422 with `errors` by field (`proof__{id}`, `accept_terms`, `donation`…). The website's Membership page and the API both use `Support\MembershipApplication`.
+
+## How the lists show a member
+
+- Member records: `member.summary` in the list, `member.details` opened (the view mode of the form `community-member-record`), from `Support\MemberCard::row()` and `details()`.
+- Directory: `directory.summary` and `directory.details`, from `MemberCard::directory()`: the name, the school years and the public fields only. One member: `GET /community/directory/data/{uid}`.
+- How a component is written: user-interface's `docs/record-components.md`.
