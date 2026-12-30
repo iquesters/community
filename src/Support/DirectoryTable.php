@@ -10,7 +10,7 @@ use Iquesters\Foundation\Support\Uid;
 /**
  * The member directory: a generic table (search, paging, table and split
  * modes) whose rows come from community (data_url): approved members of the
- * viewer's organisation, name and public fields only.
+ * viewer's organisation: picture, name and public fields only.
  */
 class DirectoryTable
 {
@@ -35,11 +35,13 @@ class DirectoryTable
         return [
             'entity' => 'member_records',
             'data_url' => self::DATA_URL,
+            'row_component' => 'directory.summary',
+            'record' => [['component' => 'directory.details']],
             'dt-options' => [
                 'columns' => $columns,
                 'options' => ['pageLength' => 25, 'order' => [], 'responsive' => true],
             ],
-            'default_view_mode' => 'table',
+            'default_view_mode' => 'inbox',
         ];
     }
 

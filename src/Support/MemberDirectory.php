@@ -2,6 +2,7 @@
 
 namespace Iquesters\Community\Support;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -38,15 +39,7 @@ final class MemberDirectory
         $publicIds = array_column(self::publicFields(), 'id');
         $like = '%'.addcslashes($search, '%_\\').'%';
 
-        $query = MemberRecord::query()
-            ->with(['metas', 'schoolRecords', 'organisation'])
-            ->whereIn('organisation_id', $organisationIds)
-            ->where('status', '!=', 'deleted')
-            ->whereIn('id', Membership::query()
-                ->whereIn('organisation_id', $organisationIds)
-                ->where('status', Membership::STATUS_APPROVED)
-                ->whereNotNull('member_record_id')
-                ->select('member_record_id'))
+        $query = self::members($organisationIds)
             // The table's search: the name, a public field's value (e.g. the section), or a school year (e.g. 2005).
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('name', 'like', $like)
                 ->orWhereExists(fn ($m) => $m->selectRaw('1')->from('member_record_metas')
@@ -90,6 +83,26 @@ final class MemberDirectory
         $total = (clone $query)->count();
 
         return ['rows' => $query->skip($offset)->take($length)->get(), 'total' => $total];
+    }
+
+    /** One approved member of the organisations; null for anyone else. */
+    public static function find(array $organisationIds, string $uid): ?MemberRecord
+    {
+        return self::members($organisationIds)->where('uid', $uid)->first();
+    }
+
+    /** The approved members of the organisations. */
+    private static function members(array $organisationIds): Builder
+    {
+        return MemberRecord::query()
+            ->with(['metas', 'schoolRecords', 'organisation.metas'])
+            ->whereIn('organisation_id', $organisationIds)
+            ->where('status', '!=', 'deleted')
+            ->whereIn('id', Membership::query()
+                ->whereIn('organisation_id', $organisationIds)
+                ->where('status', Membership::STATUS_APPROVED)
+                ->whereNotNull('member_record_id')
+                ->select('member_record_id'));
     }
 
     /**

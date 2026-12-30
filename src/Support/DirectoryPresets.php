@@ -19,7 +19,8 @@ class DirectoryPresets
     public const MODES = [
         'create' => ['endpoint' => '/community/members', 'method' => 'POST'],
         'edit' => ['endpoint' => '/community/members/{uid}', 'method' => 'PUT', 'allowDelete' => false],
-        'view' => ['allowDelete' => false],
+        // Opened, a member shows as the component; Edit shows the form.
+        'view' => ['component' => 'member.details', 'allowDelete' => false],
     ];
 
     public static function coreFields(): array

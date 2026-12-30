@@ -5,6 +5,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (30 Dec): the directory of an inactive organisation
+- **A super-admin working in an inactive organisation sees its directory.** It showed the members of the first active one. With no organisation chosen, its members can be opened too.
+
+### Fixed (30 Dec): bulk upload for an inactive organisation
+- **A super-admin can upload members into an inactive organisation**, which they manage as any other since organisation 2.10. Before, it was missing in the upload's list. For everyone else, and for joining, only active ones are offered, as before.
+
+### Changed (30 Dec): Members and the Directory are easier to read
+- **Member records**: each person with picture or initials, whether they are on the app as a badge, school years, email and phone (record component `member.summary`). Opened (`member.details`, the view mode of the form): contact details to tap, *At school*, *Answers* and every field that is filled in. *Edit* opens the form as before.
+- **Directory**: each member with picture or initials, the school years and the public fields (`directory.summary`); a member can be opened (`directory.details`), with all public fields, or *No school details yet* where the community asks about the school. Never an email or phone. The API is unchanged: it has no pictures.
+- **Both lists open in split view.** A member list that was there before changes to it once, when it gets its new rows; a view an admin chooses later stays.
+- **`GET /community/directory/data/{uid}`**: one member of the directory, for those who may see the list; anyone else, and someone who is not in the directory, 404.
+- The lists read their organisations and pictures in one query each.
+- Needs user-interface 2.16. Run `php artisan community:seed`: it gives the lists their components; a row component an admin set stays.
+
 ### Changed (28 Dec): messages through hooks
 - **Community says what happened with foundation's `Hook` and declares its 5 messages with `Messages`**, instead of calling `iquesters/notifications` itself. People get the same messages as before.
 - **Email is marked *Recommended* too** in *Notification settings*, for all of them but *Membership application received*.

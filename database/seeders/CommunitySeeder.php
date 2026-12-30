@@ -29,6 +29,8 @@ class CommunitySeeder extends BaseSeeder
     /** Member records (the admins' list of who belongs). */
     public const MEMBER_TABLE = 'community-member-table';
 
+    private const MEMBER_ROW = 'member.summary';
+
     protected string $moduleName = self::MODULE_NAME;
 
     protected string $description = 'community module: member directory, approval, plans and tags';
@@ -71,6 +73,7 @@ class CommunitySeeder extends BaseSeeder
                         // Rows from community (limited to the organisations managed): the generic entity API is super-admin only.
                         'data_url' => '/community/members/data',
                         'create' => ['form' => 'community-member-record', 'label' => 'Add member'],
+                        'row_component' => self::MEMBER_ROW,
                         // The record: its details, and what they completed at the school.
                         'record' => self::MEMBER_RECORD_SECTIONS,
                         'dt-options' => [
@@ -95,7 +98,7 @@ class CommunitySeeder extends BaseSeeder
                                 'responsive' => true,
                             ],
                         ],
-                        'default_view_mode' => 'table',
+                        'default_view_mode' => 'inbox',
                     ],
                 ],
             ],
@@ -137,11 +140,8 @@ class CommunitySeeder extends BaseSeeder
 
     /** Members table record sections (also written onto an existing table by seedCustom). */
     public const MEMBER_RECORD_SECTIONS = [
-        ['form' => 'community-member-record', 'mode' => 'view', 'title' => 'Details'],
-        // Only where its kind of community keeps them (a school's alumni, or no kind chosen).
-        ['html' => '/community/members/{uid}/school', 'title' => 'At school', 'when' => ['school_records' => '1']],
-        // The organisation's own questions (Membership form), when it chose its kind of community.
-        ['html' => '/community/members/{uid}/answers', 'title' => 'Answers', 'when' => ['own_questions' => '1']],
+        // The form's view mode is the component member.details, with the school records and the answers in it.
+        ['form' => 'community-member-record', 'mode' => 'view'],
     ];
 
     /** Who sees the Community module at all (organisation admins use the "admin" role). */
@@ -331,6 +331,12 @@ class CommunitySeeder extends BaseSeeder
             return;
         }
         $schema['record'] = self::MEMBER_RECORD_SECTIONS;
+        // An admin's own row component stays.
+        // With its row component it opens in split view, where the rows show; a view an admin chooses later stays.
+        if (empty($schema['row_component'])) {
+            $schema['row_component'] = self::MEMBER_ROW;
+            $schema['default_view_mode'] = 'inbox';
+        }
         $schema['data_url'] = '/community/members/data';
         DB::table('table_schemas')->where('id', $row->id)->update([
             'description' => self::MEMBER_TABLE_DESCRIPTION,

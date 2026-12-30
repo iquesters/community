@@ -5,7 +5,9 @@ namespace Iquesters\Community\Tests\Feature;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Iquesters\Community\Dashboard\MembershipCard;
+use Illuminate\Support\Facades\DB;
 use Iquesters\Community\Database\Seeders\CommunitySeeder;
+use Iquesters\Community\Support\DirectoryTable;
 use Iquesters\Community\Models\MemberRecord;
 use Iquesters\Community\Models\Membership;
 use Iquesters\Community\Services\Membership\MembershipService;
@@ -128,8 +130,23 @@ class CommunityAccessTest extends TestCase
         $this->assertSame(['Ann Roy'], array_column($this->getJson('/community/directory/data?search=1962')->json('response_schema.data'), 'name'));
         $this->assertSame(['Bob Sen'], array_column($this->getJson('/community/directory/data?level=icse&year=1970')->json('response_schema.data'), 'name'));
 
+        // Opened: the name, the school years and the public fields; never an email or phone.
+        $bobs = collect($this->getJson('/community/directory/data')->json('response_schema.data'))->firstWhere('name', 'Bob Sen')['uid'];
+        $record = $this->getJson("/community/directory/data/{$bobs}")->assertOk()->assertJsonMissing(['email' => 'bob@example.test'])->json('response_schema.data');
+        $this->assertSame(['Bob Sen', 'ICSE 1970'], [$record['name'], $record['school']]);
+        $this->assertStringNotContainsString('example.test', json_encode($record));
+        // The picture (none: initials) and a line about the school for the page; not in the API of the website and the app.
+        $this->assertSame([null, 'ICSE 1970'], [$record['picture'], $record['school_label']]);
+        MemberRecord::query()->where('uid', $bobs)->sole()->schoolRecords()->delete();
+        $this->assertSame('No school details yet', $this->getJson("/community/directory/data/{$bobs}")->json('response_schema.data.school_label'));
+        $api = (new \Iquesters\Community\Http\Controllers\Api\DirectoryApiController())(\Illuminate\Http\Request::create('/')->setUserResolver(fn () => $ann), $organisation->uid)->getData(true);
+        $this->assertSame(['uid', 'name', 'school', 'details'], array_keys($api['response_schema']['data'][0]));
+        // Someone who is only in the school's data isn't in the directory.
+        $this->getJson('/community/directory/data/'.MemberRecord::query()->where('name', 'Only In Records')->sole()->uid)->assertNotFound();
+
         // Not a member: no rows, and the page sends them to Membership.
         $this->actingAs($this->makeUser('user'));
+        $this->getJson("/community/directory/data/{$bobs}")->assertNotFound();
         $this->getJson('/community/directory/data')->assertOk()->assertJsonCount(0, 'response_schema.data'); // not a member: empty, not an error
         $this->get('/community/directory')->assertRedirect('/community/membership');
     }
@@ -184,6 +201,26 @@ class CommunityAccessTest extends TestCase
 
         $this->artisan('community:sync-admins')->expectsOutputToContain('created 1 memberships')->assertSuccessful();
         $this->assertTrue(Membership::where('user_id', $admin->id)->where('status', 'approved')->exists());
+    }
+
+    public function test_a_member_list_from_before_opens_in_split_view_once(): void
+    {
+        $this->seed(CommunitySeeder::class);
+        $table = fn () => DB::table('table_schemas')->where('slug', CommunitySeeder::MEMBER_TABLE);
+        $schema = fn () => json_decode((string) $table()->value('schema'), true);
+        $save = fn (array $change) => $table()->update(['schema' => json_encode($change + $schema())]);
+        $this->assertSame(['member.summary', 'inbox'], [$schema()['row_component'], $schema()['default_view_mode']]);
+
+        // As it is on a live site: no row component, opened as a table.
+        $save(['row_component' => null, 'default_view_mode' => 'table']);
+        $this->seed(CommunitySeeder::class);
+        $this->assertSame(['member.summary', 'inbox'], [$schema()['row_component'], $schema()['default_view_mode']]);
+
+        // An admin chooses the table view afterwards: it stays.
+        $save(['default_view_mode' => 'table']);
+        $this->seed(CommunitySeeder::class);
+        $this->assertSame('table', $schema()['default_view_mode']);
+        $this->assertSame('inbox', DirectoryTable::schema()['default_view_mode']);
     }
 
     public function test_super_admin_has_no_membership_but_sees_every_directory(): void

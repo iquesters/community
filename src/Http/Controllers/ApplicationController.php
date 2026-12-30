@@ -18,12 +18,14 @@ use Iquesters\Community\Support\CommunityAccess;
 use Iquesters\Community\Support\DirectoryFields;
 use Iquesters\Community\Support\Joining;
 use Iquesters\Community\Support\DirectoryTable;
+use Iquesters\Community\Support\MemberCard;
 use Iquesters\Community\Support\MemberDirectory;
 use Iquesters\Community\Support\MembershipApplication;
 use Iquesters\Community\Support\MembershipPurchase;
 use Iquesters\Community\Support\OrganisationResolver;
 use Iquesters\Community\Support\ProofFields;
 use Iquesters\Community\Support\SchoolLevels;
+use Iquesters\Foundation\Support\UserModel;
 use Iquesters\Foundation\System\Http\ApiResponse;
 use Iquesters\Organisation\Models\Organisation;
 use Iquesters\Community\Support\MemberPhone;
@@ -193,11 +195,7 @@ class ApplicationController extends Controller
     /** The directory table's rows (data_url): approved members of the viewer's organisation. */
     public function directoryData(Request $request): JsonResponse
     {
-        AdminMemberships::ensureFor($request->user());
-        // All organisations chosen at the top, by someone running several: the members of each of them.
-        $managed = OrganisationResolver::isMultiple() && ! $request->filled('organisation') && ! OrganisationResolver::context()
-            ? CommunityAccess::manageableOrganisationIds($request->user()) : [];
-        $ids = count($managed) > 1 ? $managed : array_filter([(int) $this->memberOrganisation($request)?->id]);
+        $ids = $this->directoryOrganisationIds($request);
         // Not a member (yet): an empty directory saying why, not an error.
         if ($ids === []) {
             return ApiResponse::success([], 'The directory shows the members of your organisation once your membership is approved.', 200, ['pagination' => ['total' => 0, 'offset' => 0, 'length' => 25]]);
@@ -208,9 +206,41 @@ class ApplicationController extends Controller
         $request->merge(['q' => $request->query('search')]);
         $page = MemberDirectory::page($ids, $request, $offset, $length);
         $fields = MemberDirectory::publicFields();
-        $rows = $page['rows']->map(fn (MemberRecord $member) => MemberDirectory::row($member, $fields))->all();
+        // For the pictures: one query for the page, not one a person.
+        $page['rows']->loadMissing(method_exists(UserModel::name(), 'metas') ? 'user.metas' : 'user');
+        $rows = $page['rows']->map(fn (MemberRecord $member) => $this->directoryRow($member, $fields))->all();
 
         return ApiResponse::success($rows, 'OK', 200, ['pagination' => ['total' => $page['total'], 'offset' => $offset, 'length' => $length]]);
+    }
+
+    /** One member, opened in the directory: the same people and the same fields as the list. */
+    public function directoryRecord(Request $request, string $uid): JsonResponse
+    {
+        // The list may be another organisation's (?organisation=): this member's, for who may see it.
+        $organisation = MemberRecord::query()->with('organisation')->where('uid', $uid)->first()?->organisation;
+        $request->query->set('organisation', $organisation?->uid);
+        $member = MemberDirectory::find($this->directoryOrganisationIds($request), $uid);
+        abort_unless($member !== null, 404);
+
+        return ApiResponse::success($this->directoryRow($member, MemberDirectory::publicFields()));
+    }
+
+    /** @return int[] the organisations whose members the directory lists for this person */
+    private function directoryOrganisationIds(Request $request): array
+    {
+        AdminMemberships::ensureFor($request->user());
+        // All organisations chosen at the top, by someone running several: the members of each of them.
+        $managed = OrganisationResolver::isMultiple() && ! $request->filled('organisation') && ! OrganisationResolver::context()
+            ? CommunityAccess::manageableOrganisationIds($request->user()) : [];
+
+        return count($managed) > 1 ? $managed : array_filter([(int) $this->memberOrganisation($request)?->id]);
+    }
+
+    private function directoryRow(MemberRecord $member, array $fields): array
+    {
+        $row = MemberDirectory::row($member, $fields);
+
+        return $row + MemberCard::directory($member, $fields, $row);
     }
 
     /** Options of the organisation choice (multiple-organisation mode). */
@@ -238,12 +268,13 @@ class ApplicationController extends Controller
     private function memberOrganisation(Request $request): ?Organisation
     {
         // Super-admins see any organisation's directory (read-only): the one chosen,
-        // the one in the header switcher, else the first.
+        // the one in the header switcher (an inactive one too), else the first active one.
         if (CommunityAccess::isPlatformAdmin($request->user())) {
             $uid = $request->query('organisation') ?: OrganisationResolver::context()?->uid;
-            $query = Organisation::query()->where('status', 'active');
 
-            return ($uid ? (clone $query)->where('uid', $uid)->first() : null) ?? $query->orderBy('name')->first();
+            return $uid
+                ? Organisation::query()->where('status', '!=', 'deleted')->where('uid', $uid)->first()
+                : Organisation::query()->where('status', 'active')->orderBy('name')->first();
         }
 
         $organisation = $this->organisation($request->query('organisation'))
